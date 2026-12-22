@@ -4961,6 +4961,7 @@ function AdminFinalProofSummaryPanel({
       </div>
 
       <CustomerReportPanel
+        key={adWork.id}
         connection={{ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken }}
         adWorkId={adWork.id}
         businessName={adWork.business_name || adWork.title}
@@ -5204,6 +5205,7 @@ function AdminProofReviewPanel({
         <div className="proof-review-column">
           <h4>{businessLabels.admin.customerUpdate}</h4>
           <WriteCustomerUpdate
+            key={adWork.id}
             connection={{ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken }}
             adWorkId={adWork.id}
             onSaved={async () => { await loadProofReviewData(); setMessage("Message added. Send it, then mark it as shared."); }}

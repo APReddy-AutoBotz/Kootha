@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(34);
 
 insert into auth.users (id, instance_id, aud, role, email, created_at, updated_at) values
   ('31a00000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'fake-m31-admin@example.test', now(), now()),
@@ -69,15 +69,16 @@ insert into public.location_points (tracking_session_id, ad_work_id, ad_work_day
 select '31a00000-0000-4000-8000-000000000020', (select id from m31_ids where name = 'work'), (select id from m31_ids where name = 'day'),
   'phone', timestamptz '2026-12-20 04:00Z' + step * interval '1 minute', 15.5 + least(step, 10) * 0.001, 80.05, 10
 from generate_series(0, 25) step;
--- One wild reading inside the far area, and one very rough reading.
+-- Two wild readings inside the far area, and one very rough reading.
 insert into public.location_points (tracking_session_id, ad_work_id, ad_work_day_id, source, recorded_at, lat, lng, accuracy_meters) values
   ('31a00000-0000-4000-8000-000000000020', (select id from m31_ids where name = 'work'), (select id from m31_ids where name = 'day'), 'phone', '2026-12-20 04:25:10Z', 15.7, 80.25, 10),
+  ('31a00000-0000-4000-8000-000000000020', (select id from m31_ids where name = 'work'), (select id from m31_ids where name = 'day'), 'phone', '2026-12-20 04:25:15Z', 15.7, 80.25, 10),
   ('31a00000-0000-4000-8000-000000000020', (select id from m31_ids where name = 'work'), (select id from m31_ids where name = 'day'), 'phone', '2026-12-20 04:25:20Z', 15.7, 80.25, 900);
 
 set local role authenticated;
 insert into m31_ids (name, value) select 'coverage', public.admin_get_ad_work_coverage_v1((select id from m31_ids where name = 'work'))::text;
 select is((select value::jsonb #>> '{areas,1,status}' from m31_ids where name = 'coverage'), 'covered', 'The area the phone passed through is covered');
-select is((select value::jsonb #>> '{areas,0,status}' from m31_ids where name = 'coverage'), 'pending', 'One wild reading does not cover an area');
+select is((select value::jsonb #>> '{areas,0,status}' from m31_ids where name = 'coverage'), 'pending', 'Wild readings do not cover an area');
 select ok(
   (select (value::jsonb #>> '{days,0,activity,approxDistanceMeters}')::integer between 1000 and 1250 from m31_ids where name = 'coverage'),
   'Distance leaves out the wild reading and standing still');
@@ -148,6 +149,20 @@ select public.admin_update_customer_report_v1((select id from m31_ids where name
 reset role;
 select is(public.get_customer_report((select value from m31_ids where name = 'report')), null::jsonb, 'A turned-off link opens nothing');
 select is((select count(*) from public.report_photos where report_id = (select id from m31_ids where name = 'report')), 0::bigint, 'and its photo copies are removed');
+
+-- A link never outlives the 12 months that proof photos are kept
+update public.ad_works set closure_closed_at = now() - interval '11 months' where id = (select id from m31_ids where name = 'work');
+set local role authenticated;
+select ok(
+  (select expires_at < now() + interval '40 days' from public.admin_create_customer_report_v1((select id from m31_ids where name = 'work'), false, null, 180, '[]'::jsonb)),
+  'A 180-day link for old work ends when its photos are due to be deleted');
+reset role;
+update public.ad_works set closure_closed_at = now() - interval '13 months' where id = (select id from m31_ids where name = 'work');
+set local role authenticated;
+select throws_ok(
+  $$select * from public.admin_create_customer_report_v1((select id from m31_ids where name = 'work'), false, null, 30, '[]'::jsonb)$$,
+  '22000', null, 'Work past the keeping time gets no new report');
+reset role;
 
 select * from finish();
 rollback;

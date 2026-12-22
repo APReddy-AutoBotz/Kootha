@@ -197,6 +197,12 @@ begin
   if p_valid_days is null or p_valid_days not between 1 and 180 then
     raise exception 'The link can stay open for 1 to 180 days' using errcode = '22023';
   end if;
+  -- Proof photos are kept for 12 months after closure, so a link must not promise
+  -- them for longer than that.
+  v_expires := least(now() + make_interval(days => p_valid_days), coalesce(v_work.closure_closed_at, now()) + interval '12 months');
+  if v_expires <= now() + interval '1 day' then
+    raise exception 'This work was closed about a year ago and its photos are due to be deleted. A new report cannot be made' using errcode = '22000';
+  end if;
   if jsonb_typeof(coalesce(p_photos, '[]'::jsonb)) <> 'array' or jsonb_array_length(coalesce(p_photos, '[]'::jsonb)) > 12 then
     raise exception 'Choose at most 12 photos' using errcode = '22023';
   end if;
@@ -213,7 +219,6 @@ begin
   where ad_work_id = p_ad_work_id and disabled_at is null;
 
   v_token := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
-  v_expires := now() + make_interval(days => p_valid_days);
 
   insert into public.customer_updates (ad_work_id, type, message, created_by)
   values (p_ad_work_id, 'report_ready', 'Your proof report is ready. Please open the report link we sent you.', auth.uid())

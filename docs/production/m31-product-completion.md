@@ -31,7 +31,7 @@ The public page also links to `/sample-report`, a made-up report marked as a sam
 
 - Made only after the Ad Work is closed. It is a frozen copy.
 - The secret part of the link comes after `#`, so it does not reach the website's logs. The database keeps only a digest of it, so a lost link cannot be shown again; making a new one turns off the old one.
-- The link expires after 30 to 180 days and can be turned off at any time.
+- The link expires after 30 to 180 days and can be turned off at any time. It never stays open past 12 months after closure, when proof photos are due to be deleted.
 - It has no phone number, driver detail, vehicle number, internal note or location reading.
 - Photos are small new copies of approved photos. The database refuses a copy that still carries camera details. Copies are deleted when the link is turned off; for expired links they are deleted the next time reports are used or data retention runs.
 - Areas visited and distance are off unless the admin ticks them, and need a reviewed Phone Location Proof.

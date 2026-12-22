@@ -560,11 +560,56 @@ as $$
   )));
 $$;
 
--- What the saved locations say about one day. Rough points (worse than 100
--- metres) and simulator points are left out. If both a phone and a vehicle
--- device reported, only the one with more points is used, so movement is not
--- counted twice. Distance is not counted across a gap of more than ten minutes,
--- and small wobble while standing still is ignored.
+-- The locations of one day that can be relied on, in order. Rough points (worse
+-- than 100 metres) and simulator points are left out, and so is a jump faster
+-- than 45 metres a second from the last good reading: that is a bad reading, not
+-- a journey. If both a phone and a vehicle device reported, only the one with
+-- more points is used, so movement is not counted twice. Distance, stops, the
+-- route drawing and area coverage all read this one list.
+create or replace function public.m31_day_usable_points(p_day_id uuid)
+returns table(recorded_at timestamptz, lat double precision, lng double precision, accuracy double precision, family text)
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, public
+as $$
+#variable_conflict use_column
+declare
+  v_family text;
+  v_good_lat double precision;
+  v_good_lng double precision;
+  v_good_at timestamptz;
+  v_moved double precision;
+  v_row record;
+begin
+  select case when p.source in ('device', 'physical_device') then 'device' else 'phone' end
+  into v_family
+  from public.location_points p
+  where p.ad_work_day_id = p_day_id and not p.synthetic and coalesce(p.accuracy_meters, 0) <= 100
+  group by 1 order by count(*) desc, 1 desc limit 1;
+
+  for v_row in
+    select p.recorded_at as at, p.lat::double precision as point_lat, p.lng::double precision as point_lng,
+      coalesce(p.accuracy_meters, 0)::double precision as point_accuracy
+    from public.location_points p
+    where p.ad_work_day_id = p_day_id and not p.synthetic and coalesce(p.accuracy_meters, 0) <= 100
+      and (case when p.source in ('device', 'physical_device') then 'device' else 'phone' end) = v_family
+    order by p.recorded_at, p.id
+  loop
+    if v_good_at is not null then
+      v_moved := public.m31_distance_meters(v_good_lat, v_good_lng, v_row.point_lat, v_row.point_lng);
+      continue when v_moved > 100 and v_moved > 45 * greatest(1, extract(epoch from v_row.at - v_good_at));
+    end if;
+    v_good_lat := v_row.point_lat; v_good_lng := v_row.point_lng; v_good_at := v_row.at;
+    recorded_at := v_row.at; lat := v_row.point_lat; lng := v_row.point_lng; accuracy := v_row.point_accuracy; family := v_family;
+    return next;
+  end loop;
+end;
+$$;
+revoke all on function public.m31_day_usable_points(uuid) from public, anon, authenticated;
+
+-- What the saved locations say about one day. Distance is not counted across a
+-- gap of more than ten minutes, and small wobble while standing still is ignored.
 create or replace function public.m31_day_activity(p_day_id uuid, p_include_path boolean)
 returns jsonb
 language plpgsql
@@ -589,9 +634,6 @@ declare
   v_path jsonb := '[]'::jsonb;
   v_step integer;
   v_prev_at timestamptz;
-  v_good_lat double precision;
-  v_good_lng double precision;
-  v_good_at timestamptz;
   v_anchor_lat double precision;
   v_anchor_lng double precision;
   v_anchor_inside boolean;
@@ -606,32 +648,20 @@ begin
   select count(*) into v_total
   from public.location_points p where p.ad_work_day_id = p_day_id and not p.synthetic;
 
-  select case when p.source in ('device', 'physical_device') then 'device' else 'phone' end
-  into v_family
-  from public.location_points p
-  where p.ad_work_day_id = p_day_id and not p.synthetic and coalesce(p.accuracy_meters, 0) <= 100
-  group by 1 order by count(*) desc, 1 desc limit 1;
-
-  select count(*) into v_usable
-  from public.location_points p
-  where p.ad_work_day_id = p_day_id and not p.synthetic and coalesce(p.accuracy_meters, 0) <= 100
-    and (case when p.source in ('device', 'physical_device') then 'device' else 'phone' end) = v_family;
+  select count(*), max(point.family) into v_usable, v_family from public.m31_day_usable_points(p_day_id) point;
   v_step := greatest(1, ceil(v_usable / 300.0)::integer);
 
   for v_row in
-    select p.recorded_at, p.lat::double precision as lat, p.lng::double precision as lng,
-      coalesce(p.accuracy_meters, 0)::double precision as accuracy,
-      row_number() over (order by p.recorded_at, p.id) as position,
+    select point.recorded_at, point.lat, point.lng, point.accuracy,
+      row_number() over (order by point.recorded_at) as position,
       exists (
         select 1 from public.ad_work_areas planned
         join public.areas a on a.id = planned.area_id
         where planned.ad_work_id = v_ad_work_id and planned.ad_work_day_id is null and a.center_lat is not null
-          and public.m31_distance_meters(p.lat, p.lng, a.center_lat, a.center_lng) <= coalesce(a.radius_meters, 500)
+          and public.m31_distance_meters(point.lat, point.lng, a.center_lat, a.center_lng) <= coalesce(a.radius_meters, 500)
       ) as inside
-    from public.location_points p
-    where p.ad_work_day_id = p_day_id and not p.synthetic and coalesce(p.accuracy_meters, 0) <= 100
-      and (case when p.source in ('device', 'physical_device') then 'device' else 'phone' end) = v_family
-    order by p.recorded_at, p.id
+    from public.m31_day_usable_points(p_day_id) point
+    order by point.recorded_at
   loop
     if p_include_path and ((v_row.position - 1) % v_step = 0 or v_row.position = v_usable) then
       v_path := v_path || jsonb_build_object('at', v_row.recorded_at, 'lat', v_row.lat, 'lng', v_row.lng);
@@ -648,20 +678,11 @@ begin
       end if;
       v_anchor_lat := v_row.lat; v_anchor_lng := v_row.lng; v_anchor_inside := v_row.inside;
       v_stop_lat := v_row.lat; v_stop_lng := v_row.lng; v_stop_from := v_row.recorded_at;
-      v_good_lat := v_row.lat; v_good_lng := v_row.lng; v_good_at := v_row.recorded_at;
       v_prev_at := v_row.recorded_at;
       continue;
     end if;
 
     v_longest_gap := greatest(v_longest_gap, v_row.recorded_at - v_prev_at);
-    -- A jump faster than 45 metres a second from the last good reading is a bad
-    -- reading, not a journey.
-    v_moved := public.m31_distance_meters(v_good_lat, v_good_lng, v_row.lat, v_row.lng);
-    if v_moved > 100 and v_moved > 45 * greatest(1, extract(epoch from v_row.recorded_at - v_good_at)) then
-      v_prev_at := v_row.recorded_at;
-      continue;
-    end if;
-    v_good_lat := v_row.lat; v_good_lng := v_row.lng; v_good_at := v_row.recorded_at;
     v_moved := public.m31_distance_meters(v_anchor_lat, v_anchor_lng, v_row.lat, v_row.lng);
     if v_moved > greatest(25, v_row.accuracy) then
       v_distance := v_distance + v_moved;
@@ -741,11 +762,10 @@ begin
   ), seen as (
     select planned.id, d.id as day_id, d.work_date, count(*) as point_count,
       min(p.recorded_at) as first_seen, max(p.recorded_at) as last_seen
-    from planned
-    join public.ad_work_days d on d.ad_work_id = p_ad_work_id
-    join public.location_points p on p.ad_work_day_id = d.id
-      and not p.synthetic and coalesce(p.accuracy_meters, 0) <= 100
-      and public.m31_distance_meters(p.lat, p.lng, planned.center_lat, planned.center_lng) <= planned.radius_meters
+    from public.ad_work_days d
+    cross join lateral public.m31_day_usable_points(d.id) p
+    join planned on public.m31_distance_meters(p.lat, p.lng, planned.center_lat, planned.center_lng) <= planned.radius_meters
+      and d.ad_work_id = p_ad_work_id
     where planned.center_lat is not null
     group by planned.id, d.id, d.work_date
     having count(*) >= 2
