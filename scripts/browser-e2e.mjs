@@ -200,6 +200,8 @@ async function publicPages(context, label) {
     ["/terms", "terms page"],
     ["/driver-consent", "driver consent page"],
     ["/data-request", "data request page"],
+    ["/sample-report", "sample report page"],
+    ["/report", "report page without a link"],
     ["/no-such-page-" + runId, "not-found page"],
   ]) {
     const where = label + " " + expectation;
@@ -238,6 +240,89 @@ async function publicPages(context, label) {
     await page.evaluate(() => { try { localStorage.removeItem("kootha-locale"); } catch { /* storage unavailable */ } });
   }
   await page.close();
+}
+
+// Adds an enquiry for a phone caller and an area with a pasted map address.
+async function addEnquiryAndArea(page, watcher, where) {
+  const caller = "Fake Phone Caller " + runId;
+  let section = where + " add enquiry for a phone caller";
+  await page.locator(".admin-nav-list button", { hasText: "Enquiries" }).first().click();
+  await page.getByRole("button", { name: "Add enquiry" }).click();
+  const form = page.getByRole("form", { name: "Add enquiry" });
+  await form.getByLabel("Customer name").fill(caller);
+  await form.getByLabel("Business or shop name").fill(caller + " Stores");
+  await form.getByLabel("Mobile number").fill("9000055555");
+  await form.getByLabel("City or town").fill("Ongole");
+  await form.getByLabel(/agreed that we may contact/).check();
+  await form.getByRole("button", { name: "Save enquiry" }).click();
+  await settle(page);
+  let before = problems.length;
+  await report(page, watcher, section);
+  const rows = await api("GET", "/rest/v1/enquiries?select=source&customer_name=eq." + encodeURIComponent(caller));
+  if (rows.length !== 1 || rows[0].source !== "phone_call") problem(section, "The enquiry was not saved once as a phone call.");
+  else if (problems.length === before) ok(section);
+
+  section = where + " add area";
+  const areaName = "Fake Area " + runId;
+  await page.locator(".admin-nav-list button", { hasText: "Towns & Areas" }).first().click();
+  await settle(page);
+  await page.getByRole("button", { name: "Add area" }).click();
+  await page.getByLabel("Area name").fill(areaName);
+  await page.getByLabel("Map point").fill("https://www.google.com/maps/@15.5057,80.0499,15z");
+  await page.getByRole("button", { name: "Save area" }).click();
+  await settle(page);
+  before = problems.length;
+  await report(page, watcher, section);
+  const areas = await api("GET", "/rest/v1/areas?select=center_lat&name=eq." + encodeURIComponent(areaName));
+  if (areas.length !== 1 || Number(areas[0].center_lat) !== 15.5057) problem(section, "The area was not saved with its map point.");
+  else if (problems.length === before) ok(section);
+}
+
+// Finishes the new job behind the scenes, then uses the page to make a customer
+// report with a real photo and opens the link as the customer would.
+async function reportJourney(context, page, watcher, where, adWorkId) {
+  const section = where + " make a customer report";
+  const photo = await page.screenshot({ type: "jpeg", quality: 60 });
+  const filePath = "browser-check/" + runId + ".jpg";
+  const upload = await fetch(apiUrl + "/storage/v1/object/proof-photos/" + filePath, {
+    method: "POST", headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "image/jpeg" }, body: photo,
+  });
+  if (!upload.ok) return problem(section, "Could not store the fake photo: " + (await upload.text()).slice(0, 200));
+  await api("POST", "/rest/v1/proof_uploads", {
+    ad_work_id: adWorkId, type: "photo", file_path: filePath, file_mime_type: "image/jpeg", upload_status: "uploaded", review_status: "approved", area_place_name: "Fake Main Road",
+  }, undefined, { Prefer: "return=minimal" });
+  await api("PATCH", "/rest/v1/ad_works?id=eq." + adWorkId, { closure_status: "closed", closure_closed_at: new Date().toISOString() }, undefined, { Prefer: "return=minimal" });
+  await page.locator(".refresh-button").click();
+  await settle(page);
+  for (const step of ["Work", "Finish"]) {
+    if (await page.locator(".workflow-section-picker[open]").count() === 0) await page.getByText("View or edit another section").click();
+    await page.locator(".workflow-section-picker").getByRole("button", { name: step, exact: true }).click();
+    await settle(page);
+    await report(page, watcher, where + " work section " + step);
+  }
+  const panel = page.locator(".m31-report");
+  await panel.getByRole("button", { name: "Make report link" }).click();
+  await panel.getByText("The report link is ready").waitFor({ timeout: 20000 }).catch(() => {});
+  const before = problems.length;
+  await report(page, watcher, section);
+  const link = /https?:\/\/\S+\/report#[0-9a-f]{64}/.exec(await panel.innerText())?.[0];
+  if (!link) return problem(section, "No report link was shown.");
+  if (problems.length === before) ok(section);
+
+  const customer = await context.newPage();
+  const customerWatcher = watch(customer);
+  await customer.setViewportSize({ width: 390, height: 800 });
+  await customer.goto(link, { waitUntil: "domcontentloaded" });
+  await customer.locator(".report-photos img").first().waitFor({ timeout: 15000 }).catch(() => {});
+  await settle(customer);
+  const heading = (await customer.locator("h1").first().innerText().catch(() => "")).trim();
+  const photoWidth = await customer.locator(".report-photos img").first().evaluate((image) => image.naturalWidth).catch(() => 0);
+  const customerBefore = problems.length;
+  await report(customer, customerWatcher, where + " customer opens the report");
+  if (heading !== businessName) problem(where + " customer opens the report", "The report heading was \"" + heading + "\".");
+  if (photoWidth === 0) problem(where + " customer opens the report", "The report photo did not load.");
+  if (problems.length === customerBefore) ok(where + " customer opens the report");
+  await customer.close();
 }
 
 async function adminPages(context, credentials, label, { act }) {
@@ -302,8 +387,10 @@ async function adminPages(context, credentials, label, { act }) {
         } else if (problems.length === before) {
           ok(section);
         }
+        if (works.length === 1) await reportJourney(context, page, watcher, where, works[0].id);
       }
     }
+    await addEnquiryAndArea(page, watcher, where);
 
     const logout = page.locator(".admin-sidebar-footer").getByRole("button", { name: "Log out" });
     const reachable = await logout.click({ timeout: 5000 }).then(() => true).catch(() => false);

@@ -36,7 +36,9 @@ select is(
       and p.prorettype <> 'pg_catalog.trigger'::regtype
       and has_function_privilege('anon', p.oid, 'EXECUTE')
       and p.prosrc not ilike '%m6_hash_work_code%'
-      and p.proname not in ('is_admin', 'is_valid_proof_upload_path', 'submit_driver_application')
+      and p.proname not in ('is_admin', 'is_valid_proof_upload_path', 'submit_driver_application',
+        -- Opened with the secret part of a customer report link instead of a Work Code.
+        'get_customer_report', 'get_customer_report_photo')
       -- Helper functions that the parallel concurrency tests create in this
       -- database outside a transaction; they are not part of the schema.
       and p.proname not like '%\_parallel\_%'
@@ -44,7 +46,7 @@ select is(
       and p.proname not like '%\_for\_test'
   ),
   '',
-  'Every other anonymous SECURITY DEFINER function checks the Work Code'
+  'Every other anonymous SECURITY DEFINER function checks the Work Code or a report link'
 );
 
 select ok(

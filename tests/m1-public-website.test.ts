@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-const webAppSource = readFileSync(path.resolve("apps/web/src/App.tsx"), "utf8") + readFileSync(path.resolve("apps/web/src/PublicWebsite.tsx"), "utf8");
+const webAppSource = readFileSync(path.resolve("apps/web/src/App.tsx"), "utf8") + readFileSync(path.resolve("apps/web/src/PublicWebsite.tsx"), "utf8") + readFileSync(path.resolve("apps/web/src/public-text.ts"), "utf8");
 const publicCss = readFileSync(path.resolve("apps/web/src/public-v2.css"), "utf8");
 const sharedEnquirySource = readFileSync(path.resolve("packages/shared/src/enquiry.ts"), "utf8");
 const driverConfig = readFileSync(path.resolve("apps/driver/app.json"), "utf8");
@@ -31,7 +31,7 @@ describe("M1 public website", () => {
     expect(webAppSource).not.toContain("Pilot area");
     expect(webAppSource).not.toContain("Payment collection is not part of the current setup");
     expect(webAppSource).not.toContain("Mic announcement proof");
-    expect(webAppSource).toContain("Step {step} of 2");
+    expect(webAppSource).toContain("Step ${step} of 2");
     expect(webAppSource).toContain("function next");
     expect(webAppSource).not.toContain("Choose the proof level");
     expect(webAppSource).not.toContain("Phone Location Proof?");

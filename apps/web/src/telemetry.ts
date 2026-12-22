@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/react";
 
 const sensitiveKey = /(authorization|token|password|phone|mobile|work.?code|lat|lng|coordinate|file.?path|proof|message|customer|supabase)/i;
-const sensitiveValue = /(eyJ[A-Za-z0-9_-]{20,}|\+?\d[\d\s-]{7,}|-?\d{1,3}\.\d{4,})/g;
+const sensitiveValue = /(eyJ[A-Za-z0-9_-]{20,}|[0-9a-f]{32,}|\+?\d[\d\s-]{7,}|-?\d{1,3}\.\d{4,})/g;
 
 function scrub(value: unknown, key = ""): unknown {
   if (sensitiveKey.test(key)) return "[Filtered]";
