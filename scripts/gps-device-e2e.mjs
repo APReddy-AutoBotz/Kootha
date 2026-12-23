@@ -192,8 +192,8 @@ try {
       await page.locator(".device-list button", { hasText: "GPS-" + run }).click();
       await page.getByLabel("Vehicle it is fitted in").selectOption(vehicle.id);
       await page.getByRole("button", { name: "Connect device" }).click();
-      line = await page.locator(".device-key code").innerText({ timeout: 20000 });
-      await page.locator("section", { has: page.locator("#device-connect-title") }).last().screenshot({ path: path.join(outDir, "device-connected.png"), mask: [page.locator(".device-key code")] });
+      line = await page.locator(".device-key > code").innerText({ timeout: 20000 });
+      await page.locator("section", { has: page.locator("#device-connect-title") }).last().screenshot({ path: path.join(outDir, "device-connected.png"), mask: [page.locator(".device-key > code")] });
     } else {
       await rpc(admin, "admin_link_gps_device_vehicle", { p_device_id: device, p_vehicle_id: vehicle.id });
       await rpc(admin, "admin_record_gps_device_event", { p_device_id: device, p_event_type: "installed" });

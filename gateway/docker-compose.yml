@@ -7,6 +7,8 @@ services:
     depends_on: [bridge]
     # Only the port the devices use is open. Traccar's own web page is not.
     ports: ["5027:5027"]
+    # Traccar asks for 1 GB by itself, which is the whole of a small server.
+    environment: { _JAVA_OPTIONS: "-Xms64m -Xmx320m" }
     volumes: ["./traccar.xml:/opt/traccar/conf/traccar.xml:ro"]
     logging: { options: { max-size: "10m", max-file: "3" } }
 

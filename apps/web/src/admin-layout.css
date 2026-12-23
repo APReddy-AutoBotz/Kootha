@@ -93,7 +93,7 @@
 }
 .device-key { margin-top: 14px; padding: 14px; border: 2px solid var(--kootha-green); border-radius: 6px; background: #f2f8f1; }
 .device-key p { margin: 0 0 10px; }
-.device-key code { display: block; padding: 10px; background: #fff; border: 1px solid #c9d9cb; overflow-wrap: anywhere; user-select: all; }
+.device-key > code { display: block; padding: 10px; background: #fff; border: 1px solid #c9d9cb; overflow-wrap: anywhere; user-select: all; }
 
 .device-registry .panel-heading h3 { margin: 0; }
 .device-registry .device-filters { grid-template-columns: minmax(240px, 1fr) minmax(180px, 0.4fr); }

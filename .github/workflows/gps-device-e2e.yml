@@ -60,16 +60,25 @@ jobs:
         run: |
           set -eo pipefail
           docker rm -f traccar
-          cd gateway
-          mkdir -p config && echo '{}' > config/devices.json
-          export KOOTHA_URL=https://kootha.example
-          docker compose up -d
+          node gateway/pack.mjs https://kootha.example > "$RUNNER_TEMP/server-setup.sh"
+          bash -n "$RUNNER_TEMP/server-setup.sh"
+          sudo bash "$RUNNER_TEMP/server-setup.sh"
           for _ in $(seq 60); do (exec 3<>/dev/tcp/127.0.0.1/5027) 2>/dev/null && break; sleep 1; done
-          node simulator.mjs 127.0.0.1 5027 350000000000001 0
+          node gateway/simulator.mjs 127.0.0.1 5027 350000000000001 0
           sleep 5
-          docker compose logs bridge
-          docker compose logs bridge | grep -q "not in the devices file"
-          docker compose down -v
+          sudo kootha-log | tee "$RUNNER_TEMP/bridge.log"
+          grep -q "not in the devices file" "$RUNNER_TEMP/bridge.log"
+          key="kt1.R1BT.azE.$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')"
+          echo "\"350000000000001\": \"$key\"" | sudo kootha-add-device
+          sleep 3
+          sudo kootha-log | grep -q "devices file: 1 device(s)"
+          if echo '"350000000000001": "wrong"' | sudo kootha-add-device; then echo "A wrong line was taken"; exit 1; fi
+          sudo bash "$RUNNER_TEMP/server-setup.sh"
+          sudo grep -q 350000000000001 /opt/kootha-gateway/config/devices.json
+          cd /opt/kootha-gateway
+          sudo docker compose logs traccar | grep "_JAVA_OPTIONS"
+          sudo docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+          sudo docker compose down -v
       - uses: actions/upload-artifact@v4
         if: always()
         with:

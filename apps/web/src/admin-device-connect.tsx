@@ -69,7 +69,7 @@ export function DeviceConnectPanel({ connection, device, linkedVehicle, hasKey, 
       </>}
       {error && <p className="form-alert" role="alert">{error}</p>}
       {line && <div className="device-key" role="status">
-        <p><strong>Copy this line now. It is shown only once.</strong> Put it in the gateway's devices file. Do not send it by message or email.</p>
+        <p><strong>Copy this line now. It is shown only once.</strong> On the GPS server run <code>sudo kootha-add-device</code> and paste it there. Do not send it by message or email.</p>
         <code>{line}</code>
         <div className="admin-action-row"><button className="secondary-button" type="button" onClick={() => void navigator.clipboard.writeText(line).then(() => setCopied(true)).catch(() => setError("Could not copy. Select the line and copy it by hand."))}>{copied ? "Copied" : "Copy"}</button></div>
       </div>}

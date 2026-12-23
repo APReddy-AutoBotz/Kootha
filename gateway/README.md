@@ -15,23 +15,17 @@ A GPS device cannot talk to Kootha directly. It talks to this gateway, which run
 
 ## Set up the server
 
-1. Copy the `gateway` folder to the server.
-2. In that folder, make a file named `.env` with one line: `KOOTHA_URL=https://your-kootha-address`
-3. Make the folder `config` and in it the file `devices.json` containing `{}`
-4. Run `docker compose up -d`
+1. On your own computer run `node gateway/pack.mjs https://your-kootha-address > server-setup.sh`. It holds no secrets.
+2. Make a server with Ubuntu 24.04. Paste the text of `server-setup.sh` into its launch script, or copy the file there and run `sudo bash server-setup.sh`.
+3. In the server's firewall open TCP port 5027, and give the server a fixed (static) address.
+
+Running a newer `server-setup.sh` later updates the gateway and keeps its devices.
 
 ## Add a device
 
 1. In Kootha admin, open **GPS Devices** and register the device: a short code without spaces, Teltonika, FMC130-ME1 and its 15-digit IMEI.
 2. Choose the vehicle and press **Connect device**. Kootha shows one line, once.
-3. On the server, put that line between the brackets in `config/devices.json`. With two devices, put a comma between the lines:
-
-       {
-         "350000000000001": "kt1....",
-         "350000000000002": "kt1...."
-       }
-
-   The gateway reads the file again by itself.
+3. On the server run `sudo kootha-add-device` and paste that line. The gateway notices it by itself.
 4. In the Teltonika Configurator, set:
    - **GPRS**: your SIM's APN; server domain = the server's address, port 5027, protocol TCP
    - **System**: Codec 8
@@ -55,16 +49,16 @@ A van drives a loop in Ongole on the live map for ten minutes.
 
 ## When something is wrong
 
-`docker compose logs bridge` says what is happening:
+`sudo kootha-log` on the server says what is happening:
 
 | Message | What to do |
 |---|---|
-| a device that is not in the devices file is sending | Add its line to `config/devices.json` |
-| the key was not accepted | Make a new key in admin and replace the line |
+| a device that is not in the devices file is sending | Run `sudo kootha-add-device` with its line |
+| the key was not accepted | Make a new key in admin and run `sudo kootha-add-device` again |
 | Kootha is not ready to receive | Receiving is switched off on the website, or its keys are missing |
 | sent 3, 0 location(s) kept | No job is running for that vehicle. This is normal |
 
 ## Limits to know
 
 - The device sends to Traccar without encryption, and Traccar knows it only by its IMEI. Someone who knows an IMEI could send false locations for it, so do not publish IMEIs. The way from the gateway to Kootha is encrypted and needs the key.
-- `config/devices.json` holds secret keys. Keep it on the server only.
+- `/opt/kootha-gateway/config/devices.json` holds secret keys. Keep it on the server only.
