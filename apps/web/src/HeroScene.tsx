@@ -41,7 +41,7 @@ export function HeroScene({ playLabel, stopLabel }: { playLabel: string; stopLab
   return <>
     <div className="hero-scene" ref={root} data-state={state} aria-hidden="true">
       <div className="hero-stage">
-        <img className="hero-street" src={asset("street")} alt="" fetchPriority="high" />
+        <img className="hero-street" src={asset("street")} alt="" {...{ fetchpriority: "high" }} />
         <div className="hero-van">
           <img src={asset("van-shadow")} alt="" />
           <div className="hero-van-body">
