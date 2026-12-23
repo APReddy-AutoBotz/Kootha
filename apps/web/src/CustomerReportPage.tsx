@@ -16,7 +16,7 @@ const text = {
     areas: "Areas", areasPlanned: "Areas planned", days: "Day by day", started: "Started", finished: "Finished", worked: "Working time", breaks: "Breaks",
     visited: "Areas visited", distance: "Distance travelled", stops: "Longer stops", photos: "Photos", photoWait: "Loading photo...", photoFailed: "Photo could not be loaded",
     notDone: "Not completed", completedDay: "Completed", totalDistance: "Total distance", daysDone: "Days completed", checkedPhotos: "Checked photos", areasCovered: "Areas covered", of: "of",
-    basisLocation: "Areas and distance are estimates from the driver's phone location during the work. They support the photos and do not prove every street was covered.",
+    basisLocation: "Areas and distance are estimates from locations saved during the work. They support the photos and do not prove every street was covered.",
     basisPlain: "The photos in this report were checked by our team before they were added.", made: "Report made", open: "This link opens until", call: "Call us"
   },
   te: {
@@ -27,7 +27,7 @@ const text = {
     areas: "ప్రాంతాలు", areasPlanned: "ప్లాన్ చేసిన ప్రాంతాలు", days: "రోజువారీ వివరాలు", started: "ప్రారంభం", finished: "ముగింపు", worked: "పని సమయం", breaks: "విరామం",
     visited: "వెళ్లిన ప్రాంతాలు", distance: "ప్రయాణించిన దూరం", stops: "ఎక్కువసేపు ఆగినవి", photos: "ఫోటోలు", photoWait: "ఫోటో వస్తోంది...", photoFailed: "ఫోటో తెరవలేకపోయాం",
     notDone: "పూర్తి కాలేదు", completedDay: "పూర్తయింది", totalDistance: "మొత్తం దూరం", daysDone: "పూర్తయిన రోజులు", checkedPhotos: "పరిశీలించిన ఫోటోలు", areasCovered: "పూర్తయిన ప్రాంతాలు", of: "/",
-    basisLocation: "ప్రాంతాలు, దూరం వివరాలు పని సమయంలో డ్రైవర్ ఫోన్ లొకేషన్ నుండి వేసిన అంచనాలు. ఇవి ఫోటోలకు తోడ్పాటు మాత్రమే. ప్రతి వీధికి వెళ్లినట్లు ఇవి నిరూపించవు.",
+    basisLocation: "ప్రాంతాలు, దూరం వివరాలు పని సమయంలో సేవ్ అయిన లొకేషన్ల నుండి వేసిన అంచనాలు. ఇవి ఫోటోలకు తోడ్పాటు మాత్రమే. ప్రతి వీధికి వెళ్లినట్లు ఇవి నిరూపించవు.",
     basisPlain: "ఈ నివేదికలోని ఫోటోలను చేర్చే ముందు మా బృందం పరిశీలించింది.", made: "నివేదిక తయారైన తేదీ", open: "ఈ లింక్ పనిచేసే చివరి తేదీ", call: "మాకు కాల్ చేయండి"
   }
 } as const;

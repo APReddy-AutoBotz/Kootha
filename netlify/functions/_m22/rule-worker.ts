@@ -1,11 +1,13 @@
 export const M22_RULE_WORKER_CONTRACT_VERSION = "m22-worker-v1" as const;
 export const M22_RULE_WORKER_TIMEOUT_MS = 8_000;
 export const M22_RULE_WORKER_SOFT_DEADLINE_MS = 6_500;
-export const M22_RULE_WORKER_INVOCATIONS_PER_MINUTE = 1;
+// Every run uses hosting credits. Enough for about eight vans reporting every
+// ten seconds; with more vans, run it more often (netlify.toml and the worker).
+export const M22_RULE_WORKER_RUN_EVERY_MINUTES = 15;
 export const M22_RULE_QUEUE_BATCH_SIZE = 200;
 export const M22_RULE_QUEUE_MAX_ITERATIONS = 4;
-export const M22_RULE_THEORETICAL_CAPACITY_PER_MINUTE =
-  M22_RULE_WORKER_INVOCATIONS_PER_MINUTE * M22_RULE_QUEUE_BATCH_SIZE * M22_RULE_QUEUE_MAX_ITERATIONS;
+export const M22_RULE_THEORETICAL_CAPACITY_PER_RUN =
+  M22_RULE_QUEUE_BATCH_SIZE * M22_RULE_QUEUE_MAX_ITERATIONS;
 
 const DEFAULT_SWEEP_BATCH = 250;
 const DEFAULT_RETENTION_BATCH = 250;

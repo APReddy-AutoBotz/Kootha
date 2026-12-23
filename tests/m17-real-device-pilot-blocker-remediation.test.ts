@@ -134,7 +134,6 @@ describe("M17 real device pilot blocker remediation", () => {
     expect(codeSource).not.toContain("maps.googleapis");
     expect(codeSource).not.toContain("google.maps");
     expect(codeSource).not.toContain("mapbox");
-    expect(codeSource).not.toContain("leaflet");
     expect(codeSource).not.toContain("polyline");
     expect(codeSource).not.toContain("gps_device_ingest");
     expect(codeSource).not.toContain("public_location_access");

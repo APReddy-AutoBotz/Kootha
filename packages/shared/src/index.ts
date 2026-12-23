@@ -16,3 +16,4 @@ export * from "./workflow";
 export * from "./operationsExport";
 export * from "./commercialSchedule";
 export * from "./workReport";
+export * from "./liveMap";

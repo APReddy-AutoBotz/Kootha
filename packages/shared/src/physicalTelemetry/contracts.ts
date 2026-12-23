@@ -187,7 +187,7 @@ export type CanonicalSensorObservationV1 =
       readonly unit: "meters_per_second_squared";
     })
   | (CanonicalSensorObservationBaseV1 & {
-      readonly metric: "external_power" | "ignition" | "tamper";
+      readonly metric: "external_power" | "ignition" | "tamper" | "loudspeaker_power";
       readonly value: boolean;
       readonly unit: "boolean";
     });

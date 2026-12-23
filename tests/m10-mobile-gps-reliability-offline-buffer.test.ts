@@ -134,7 +134,6 @@ describe("M10 mobile GPS reliability and offline buffer", () => {
     expect(source).not.toContain("maps.googleapis");
     expect(source).not.toContain("google maps");
     expect(source).not.toContain("mapbox");
-    expect(source).not.toContain("leaflet");
     expect(source).not.toContain("gps_device_ingest");
     expect(source).not.toContain("stripe");
     expect(source).not.toContain("razorpay");

@@ -40,6 +40,9 @@ export type DayActivity = {
   path: RoutePoint[];
 };
 
+/** From the GPS device's spare input. "On" means the amplifier has power, not that sound is playing. */
+export type LoudspeakerReading = { on: boolean; at: string; onSeconds: number; knownSeconds: number };
+
 export type CoverageDay = {
   id: string;
   workDate: string;
@@ -52,6 +55,7 @@ export type CoverageDay = {
   alertCount: number;
   customerNote: string | null;
   activity: DayActivity;
+  loudspeaker?: LoudspeakerReading | null;
 };
 
 export type WorkCoverage = {
@@ -116,7 +120,7 @@ export function formatIndiaTime(value: string | null | undefined): string {
   return new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: indiaTimeZone }).format(parsed);
 }
 
-/** Rounded on purpose: phone locations do not support an exact figure. */
+/** Rounded on purpose: saved locations do not support an exact figure. */
 export function formatApproxDistance(meters: number | null | undefined, locale: ReportLocale = "en"): string {
   const value = Math.max(0, Number(meters) || 0);
   const about = locale === "te" ? "సుమారు " : "about ";
@@ -152,7 +156,7 @@ export function getAreaStatusLabel(status: AreaStatus, locale: ReportLocale = "e
 }
 
 export function getAreaMarkedByLabel(markedBy: AreaMarkedBy, locale: ReportLocale = "en"): string {
-  if (markedBy === "location") return locale === "te" ? "ఫోన్ లొకేషన్ ద్వారా" : "seen from phone location";
+  if (markedBy === "location") return locale === "te" ? "లొకేషన్ ద్వారా" : "seen from saved location";
   if (markedBy === "team") return locale === "te" ? "మా బృందం నిర్ధారించింది" : "confirmed by the team";
   return "";
 }

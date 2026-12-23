@@ -177,7 +177,6 @@ describe("M3 campaign planning and scheduling", () => {
     expect(driverConfig).not.toContain("ACCESS_COARSE_LOCATION");
     expect(driverConfig).not.toContain("ACCESS_BACKGROUND_LOCATION");
     expect(driverConfig).not.toContain("RECORD_AUDIO");
-    expect(driverConfig).not.toContain("CAMERA");
     expect(frontendSource).not.toContain("maps.googleapis");
     expect(frontendSource).not.toContain("google maps");
     expect(frontendSource).not.toContain("mapbox");

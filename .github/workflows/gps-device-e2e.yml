@@ -1,0 +1,89 @@
+name: GPS device check
+
+on:
+  pull_request:
+    paths:
+      - "gateway/**"
+      - "netlify/functions/**"
+      - "packages/shared/**"
+      - "apps/web/src/admin*"
+      - "supabase/migrations/**"
+      - "scripts/gps-device-e2e.mjs"
+      - ".github/workflows/gps-device-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gps-device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.15.4 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: supabase/setup-cli@v1
+        with: { version: 3.1.0 }
+      # The runner may hand one of these ports to another program first.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+      - run: supabase start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor
+      - name: Start the same Traccar the gateway uses
+        shell: bash
+        run: |
+          set -eo pipefail
+          image="$(grep -oE 'traccar/traccar:[^ ]+' gateway/docker-compose.yml)"
+          sed 's#http://bridge:8090/#http://127.0.0.1:8090/#' gateway/traccar.xml > "$RUNNER_TEMP/traccar.xml"
+          docker run -d --name traccar --network host -v "$RUNNER_TEMP/traccar.xml:/opt/traccar/conf/traccar.xml:ro" "$image"
+          for _ in $(seq 60); do (exec 3<>/dev/tcp/127.0.0.1/5027) 2>/dev/null && exit 0; sleep 1; done
+          docker logs traccar
+          exit 1
+      - name: Build the website against the local stack
+        shell: bash
+        run: |
+          set -eo pipefail
+          supabase status -o env > "$RUNNER_TEMP/supabase.env"
+          set -a; source "$RUNNER_TEMP/supabase.env"; set +a
+          VITE_PRODUCT_NAME=Kootha VITE_SUPABASE_URL="${API_URL}" VITE_SUPABASE_ANON_KEY="${ANON_KEY:-${PUBLISHABLE_KEY:-}}" pnpm --filter @kootha/web build
+      - run: npm install --prefix "$RUNNER_TEMP/browser-driver" --no-audit --no-fund playwright-core@1
+      - name: Drive a pretend FMC130 through Traccar, the bridge, Kootha and the live map
+        shell: bash
+        run: |
+          set -eo pipefail
+          set -a; source "$RUNNER_TEMP/supabase.env"; set +a
+          export GPS_E2E_API_URL="${API_URL}" GPS_E2E_ANON_KEY="${ANON_KEY:-${PUBLISHABLE_KEY:-}}" GPS_E2E_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY:-${SECRET_KEY:-}}"
+          export GPS_E2E_TRACCAR=127.0.0.1:5027 GPS_E2E_PLAYWRIGHT="$RUNNER_TEMP/browser-driver/node_modules/playwright-core"
+          node scripts/gps-device-e2e.mjs || { docker logs --tail 60 traccar; exit 1; }
+      - name: Start the gateway exactly as on a real server
+        shell: bash
+        run: |
+          set -eo pipefail
+          docker rm -f traccar
+          node gateway/pack.mjs https://kootha.example > "$RUNNER_TEMP/server-setup.sh"
+          bash -n "$RUNNER_TEMP/server-setup.sh"
+          sudo bash "$RUNNER_TEMP/server-setup.sh"
+          for _ in $(seq 60); do (exec 3<>/dev/tcp/127.0.0.1/5027) 2>/dev/null && break; sleep 1; done
+          node gateway/simulator.mjs 127.0.0.1 5027 350000000000001 0
+          sleep 5
+          sudo kootha-log | tee "$RUNNER_TEMP/bridge.log"
+          grep -q "not in the devices file" "$RUNNER_TEMP/bridge.log"
+          key="kt1.R1BT.azE.$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')"
+          echo "\"350000000000001\": \"$key\"" | sudo kootha-add-device
+          sleep 3
+          sudo kootha-log | grep -q "devices file: 1 device(s)"
+          if echo '"350000000000001": "wrong"' | sudo kootha-add-device; then echo "A wrong line was taken"; exit 1; fi
+          sudo bash "$RUNNER_TEMP/server-setup.sh"
+          sudo grep -q 350000000000001 /opt/kootha-gateway/config/devices.json
+          cd /opt/kootha-gateway
+          sudo docker compose logs traccar | grep "_JAVA_OPTIONS"
+          sudo docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+          sudo docker compose down -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gps-device-screens
+          path: output/gps-device-check
+          if-no-files-found: ignore

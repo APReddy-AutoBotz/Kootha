@@ -225,6 +225,7 @@ function validateObservationRecord(
     case "external_power":
     case "ignition":
     case "tamper":
+    case "loudspeaker_power":
       if (value.unit !== "boolean") {
         issue(issues, "$.unit", "unsupported");
       }
