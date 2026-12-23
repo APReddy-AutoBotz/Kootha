@@ -159,7 +159,6 @@ describe("M4 driver and vehicle onboarding", () => {
     expect(source).not.toContain("maps.googleapis");
     expect(source).not.toContain("google maps");
     expect(source).not.toContain("mapbox");
-    expect(source).not.toContain("leaflet");
   });
 
   it("does not add forbidden future milestone integrations", () => {

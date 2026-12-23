@@ -1,0 +1,30 @@
+# The GPS gateway: Traccar (understands the devices) and the Kootha bridge.
+# Start:  docker compose up -d      Look at the log:  docker compose logs -f bridge
+services:
+  traccar:
+    image: traccar/traccar:6.16
+    restart: unless-stopped
+    depends_on: [bridge]
+    # Only the port the devices use is open. Traccar's own web page is not.
+    ports: ["5027:5027"]
+    volumes: ["./traccar.xml:/opt/traccar/conf/traccar.xml:ro"]
+    logging: { options: { max-size: "10m", max-file: "3" } }
+
+  bridge:
+    image: node:22-alpine
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    working_dir: /app
+    command: ["node", "bridge.mjs"]
+    environment:
+      KOOTHA_URL: ${KOOTHA_URL:?Set KOOTHA_URL in the .env file}
+      DEVICES_FILE: /config/devices.json
+      DATA_DIR: /data
+    volumes: ["./bridge.mjs:/app/bridge.mjs:ro", "./config:/config:ro", "bridge-data:/data"]
+    logging: { options: { max-size: "10m", max-file: "3" } }
+
+volumes:
+  bridge-data:

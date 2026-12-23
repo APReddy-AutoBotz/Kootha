@@ -186,7 +186,6 @@ describe("M9 mobile GPS tracking foundation", () => {
     expect(source).not.toContain("maps.googleapis");
     expect(source).not.toContain("google maps");
     expect(source).not.toContain("mapbox");
-    expect(source).not.toContain("leaflet");
     expect(source).not.toContain("gps_device_ingest");
     expect(source).not.toContain("device location ingest");
     expect(source).not.toMatch(/href=["'][^"']*live/);

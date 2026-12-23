@@ -82,7 +82,8 @@ describe("M1 public website", () => {
     expect(combined).not.toContain("maps.googleapis");
     expect(combined).not.toContain("google maps");
     expect(combined).not.toContain("mapbox");
-    expect(combined).not.toContain("leaflet");
+    // The admin live map uses Leaflet with OpenStreetMap; the public page has no map.
+    expect(webAppSource.toLowerCase()).not.toContain("leaflet");
   });
 
   it("does not add payment integration", () => {

@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!DOCTYPE properties SYSTEM 'http://java.sun.com/dtd/properties.dtd'>
+<properties>
+    <!-- Traccar only translates. It keeps no history: its database is in memory
+         and every position goes straight to the Kootha bridge. -->
+    <entry key='database.memory'>true</entry>
+    <entry key='database.registerUnknown'>true</entry>
+    <entry key='database.registerUnknown.regex'>\d{15}</entry>
+
+    <entry key='protocols.enable'>teltonika</entry>
+    <entry key='teltonika.port'>5027</entry>
+
+    <entry key='forward.type'>json</entry>
+    <entry key='forward.url'>http://bridge:8090/</entry>
+    <entry key='forward.retry.enable'>true</entry>
+    <entry key='forward.retry.delay'>1000</entry>
+    <entry key='forward.retry.count'>10</entry>
+    <entry key='forward.retry.limit'>1000</entry>
+
+    <entry key='filter.enable'>false</entry>
+    <entry key='geocoder.enable'>false</entry>
+    <entry key='geolocation.enable'>false</entry>
+    <entry key='speedLimit.enable'>false</entry>
+    <entry key='server.statistics'></entry>
+    <entry key='logger.console'>true</entry>
+    <entry key='logger.level'>warning</entry>
+</properties>

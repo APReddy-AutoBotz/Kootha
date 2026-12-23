@@ -91,3 +91,19 @@
 @media (max-width: 900px) {
   .admin-nav-list button { padding-inline: 2px; }
 }
+.device-key { margin-top: 14px; padding: 14px; border: 2px solid var(--kootha-green); border-radius: 6px; background: #f2f8f1; }
+.device-key p { margin: 0 0 10px; }
+.device-key code { display: block; padding: 10px; background: #fff; border: 1px solid #c9d9cb; overflow-wrap: anywhere; user-select: all; }
+
+.device-registry .panel-heading h3 { margin: 0; }
+.device-registry .device-filters { grid-template-columns: minmax(240px, 1fr) minmax(180px, 0.4fr); }
+.device-registry .filter-date-options { grid-column: 1 / -1; }
+.device-registry-layout { grid-template-columns: minmax(340px, 0.7fr) minmax(0, 1fr); }
+.device-registry .device-list { margin-inline: calc(-1 * clamp(18px, 3vw, 24px)); border-top: 1px solid #d6c5b1; margin-top: 14px; }
+.device-list > button { grid-template-columns: minmax(0, 1fr) auto; }
+.device-list > button strong { overflow-wrap: anywhere; }
+.device-list > button > span:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+.device-list > button .status-pill { grid-row: 1; grid-column: 2; white-space: nowrap; }
+.device-technical dl { margin: 0; }
+@media (max-width: 1120px) { .device-registry-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 680px) { .device-registry .device-filters { grid-template-columns: minmax(0, 1fr); } }

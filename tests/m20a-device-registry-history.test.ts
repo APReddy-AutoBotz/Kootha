@@ -404,9 +404,9 @@ describe("M20A physical device registry and history", () => {
 
   it("adds no map, endpoint, simulator, secret, or physical telemetry runtime", () => {
     expect(packageSources).not.toMatch(
-      /["'](?:@googlemaps|google-map-react|mapbox-gl|leaflet|mqtt|aedes|kafkajs)["']/i,
+      /["'](?:@googlemaps|google-map-react|mapbox-gl|mqtt|aedes|kafkajs)["']/i,
     );
-    expect(adminSource).not.toMatch(/maps\.googleapis|mapbox|leaflet/i);
+    expect(adminSource).not.toMatch(/maps\.googleapis|mapbox/i);
     for (const prohibitedPath of [
       "netlify/functions/device-telemetry.mjs",
       "netlify/functions/physical-gps.mjs",

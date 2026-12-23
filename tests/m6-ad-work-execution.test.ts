@@ -132,7 +132,6 @@ describe("M6 ad work execution without GPS", () => {
     expect(source).not.toContain("maps.googleapis");
     expect(source).not.toContain("google maps");
     expect(source).not.toContain("mapbox");
-    expect(source).not.toContain("leaflet");
     expect(source).not.toContain("expo-camera");
     expect(source).not.toContain("expo-av");
     expect(source).not.toContain("microphone");

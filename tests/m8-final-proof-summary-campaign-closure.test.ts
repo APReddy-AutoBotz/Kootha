@@ -222,7 +222,6 @@ describe("M8 final proof summary and campaign closure", () => {
     expect(source).not.toContain("maps.googleapis");
     expect(source).not.toContain("google maps");
     expect(source).not.toContain("mapbox");
-    expect(source).not.toContain("leaflet");
     expect(m8Migration).not.toContain("tracking_sessions");
     expect(m8Migration).not.toContain("location_points");
     expect(source).not.toContain("stripe");

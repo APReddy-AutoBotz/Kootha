@@ -148,7 +148,6 @@ describe("M7 proof upload and customer update sharing", () => {
     expect(source).not.toContain("maps.googleapis");
     expect(source).not.toContain("google maps");
     expect(source).not.toContain("mapbox");
-    expect(source).not.toContain("leaflet");
     expect(source).not.toContain("expo-camera");
     expect(source).not.toContain("expo-av");
   });
