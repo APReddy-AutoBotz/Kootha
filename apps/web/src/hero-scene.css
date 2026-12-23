@@ -1,0 +1,149 @@
+/* The street photo with the van as its own layer. The stage covers the hero the
+   way background-size: cover does, so every layer stays lined up. */
+.hero-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  container-type: size;
+  --focus: 0.5;
+  --van-scale: 0.5;
+  --van-lift: 0%;
+  --van-pitch: 0deg;
+  --wheel-turn: 0deg;
+  --wheel-show: 0;
+  --wheel-blur: 0;
+}
+
+.hero-stage {
+  --stage-width: max(100cqw, 177.683cqh);
+  position: absolute;
+  top: 50%;
+  left: calc((100cqw - var(--stage-width)) * var(--focus));
+  width: var(--stage-width);
+  aspect-ratio: 1672 / 941;
+  transform: translateY(-50%);
+}
+
+.hero-stage img { display: block; width: 100%; height: 100%; max-width: none; }
+
+/* Darkens the side with the words so they stay readable while the van passes. */
+.hero-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(150, 38, 0, 0.44), rgba(140, 38, 2, 0.4) 40%, rgba(120, 31, 7, 0.06) 64%, rgba(120, 31, 7, 0.06));
+}
+
+/* 550 x 560 box at 930, 300 in the 1672 x 941 photo. The origin is the point the van drives from. */
+.hero-van {
+  position: absolute;
+  left: 55.622%;
+  top: 31.881%;
+  width: 32.895%;
+  aspect-ratio: 550 / 560;
+  transform-origin: -52.727% 36.607%;
+  transform: scale(var(--van-scale));
+  will-change: transform;
+}
+
+.hero-scene[data-state="still"] .hero-van { will-change: auto; }
+.hero-van > img { position: absolute; inset: 0; }
+
+.hero-van-body {
+  position: absolute;
+  inset: 0;
+  transform-origin: 12% 84%;
+  transform: translateY(var(--van-lift)) rotate(var(--van-pitch));
+}
+
+.hero-wheel {
+  position: absolute;
+  aspect-ratio: 1;
+  opacity: var(--wheel-show);
+}
+
+.hero-wheel-front { left: 27.4%; top: 83.036%; width: 13.636%; transform: translate(-50%, -50%) scaleX(0.3627); }
+.hero-wheel-rear { left: 6.618%; top: 75.304%; width: 11.273%; transform: translate(-50%, -50%) scaleX(0.3548); }
+.hero-wheel img { position: absolute; inset: 0; transform: rotate(var(--wheel-turn)); }
+.hero-wheel .hero-wheel-spin { opacity: var(--wheel-blur); }
+
+.hero-waves { position: absolute; width: 21%; aspect-ratio: 1; overflow: visible; }
+.hero-waves-left { left: 25.4%; top: -0.1%; transform: rotate(-46deg); }
+.hero-waves-right { left: 37.2%; top: 0.1%; transform: rotate(46deg); }
+
+.hero-waves path {
+  fill: none;
+  stroke: #fff2e2;
+  stroke-width: 4.2;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+.hero-scene[data-state="driving"] .hero-waves path,
+.hero-scene[data-state="calling"] .hero-waves path { animation: hero-call 1.5s ease-out infinite; }
+.hero-waves path:nth-child(2) { animation-delay: 0.16s !important; }
+.hero-waves path:nth-child(3) { animation-delay: 0.32s !important; }
+
+@keyframes hero-call {
+  0% { opacity: 0; }
+  22% { opacity: 0.95; }
+  62%, 100% { opacity: 0; }
+}
+
+.hero-motion-button {
+  position: absolute;
+  right: 18px;
+  bottom: 30px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(255, 248, 236, 0.7);
+  border-radius: 999px;
+  background: rgba(35, 27, 20, 0.55);
+  color: #fffdf8;
+  cursor: pointer;
+}
+
+.hero-motion-button:hover { background: rgba(35, 27, 20, 0.8); }
+.hero-motion-button:focus-visible { outline: 3px solid #fffdf8; outline-offset: 2px; }
+
+/* On a phone or small tablet the words come first and the van gets its own space below them. */
+@media (max-width: 900px) {
+  .kootha-public-page .kootha-hero {
+    display: grid;
+    grid-template-columns: 100%;
+    grid-template-rows: auto auto;
+    align-items: start;
+    height: auto;
+    max-height: none;
+    min-height: 0;
+    background: #b04409;
+  }
+
+  .hero-scene {
+    position: relative;
+    inset: auto;
+    order: 2;
+    height: min(82vw, 480px);
+    --focus: 0.93;
+  }
+
+  .hero-stage {
+    --stage-width: max(min(196cqw, 1180px), 100cqw);
+    top: auto;
+    bottom: -3%;
+    transform: none;
+  }
+
+  .hero-scene::after { background: linear-gradient(#b04409, rgba(176, 68, 9, 0.55) 16%, rgba(176, 68, 9, 0) 42%); }
+  .kootha-public-page .kootha-hero .hero-copy { padding: 36px 0 20px; }
+  .hero-motion-button { right: 14px; bottom: 26px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-scene { --van-scale: 1; }
+  .hero-scene .hero-waves path { animation: none !important; }
+}

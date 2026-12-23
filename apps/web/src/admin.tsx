@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "./admin-workflow.css";
 import "./admin-m31.css";
 import type { FormEvent, ReactNode } from "react";
-import { BrainCircuit, CheckCircle2, ClipboardCheck, Cpu, FileClock, Globe2, Inbox, LayoutDashboard, LogOut, MapPin, Megaphone, Plus, RefreshCw, Truck, UserRoundCheck, Users } from "lucide-react";
+import { Activity, BellRing, BrainCircuit, CheckCircle2, ChevronUp, ClipboardCheck, Cpu, Download, FileClock, Globe2, Inbox, LayoutDashboard, LogOut, MapPin, Megaphone, MoreHorizontal, Plus, RefreshCw, Truck, UserRoundCheck, Users } from "lucide-react";
 import {
   adWorkAssignmentStatusOptions,
   adWorkExecutionDayStatusOptions,
@@ -3011,31 +3011,16 @@ function CheckCircle2Icon() {
 }
 function EnquirySummaryCards({ enquiries }: { enquiries: EnquiryRecord[] }) {
   const todayKey = getLocalDateKey();
+  const count = (status: EnquiryStatus) => enquiries.filter((enquiry) => enquiry.status === status).length;
   const cards = [
-    {
-      label: "New enquiries",
-      value: enquiries.filter((enquiry) => enquiry.status === "new").length
-    },
-    {
-      label: "Follow-up needed",
-      value: enquiries.filter((enquiry) => enquiry.status === "follow_up_needed").length
-    },
-    {
-      label: "Converted",
-      value: enquiries.filter((enquiry) => enquiry.status === "converted").length
-    },
-    {
-      label: "Premium interest",
-      value: enquiries.filter((enquiry) => enquiry.package_interest === "premium").length
-    },
-    {
-      label: "Today's enquiries",
-      value: enquiries.filter((enquiry) => isOnLocalDate(enquiry.created_at, todayKey)).length
-    }
+    { label: "New", value: count("new") },
+    { label: "Follow-up", value: count("follow_up_needed") },
+    { label: "Converted", value: count("converted") },
+    { label: "Came today", value: enquiries.filter((enquiry) => isOnLocalDate(enquiry.created_at, todayKey)).length }
   ];
 
   return (
-    <div className="admin-summary-grid" aria-label="Admin enquiry summary">
+    <div className="admin-summary-grid enquiry-summary" role="group" aria-label="Enquiries in numbers">
       {cards.map((card) => (
         <div className="admin-summary-card" key={card.label}>
           <span>{card.label}</span>
@@ -3176,7 +3161,7 @@ function DriverApplicationsView({ config, session }: { config: SupabaseConfig; s
     <div className="admin-lead-layout">
       <section className="lead-list-panel" aria-labelledby="driver-application-list-title">
         <div className="panel-heading">
-          <h2 id="driver-application-list-title">Driver Applications</h2>
+          <h2 id="driver-application-list-title">All requests</h2>
           <span>{filteredApplications.length} shown</span>
         </div>
 
@@ -4486,6 +4471,10 @@ function M11SummaryCards({ config, session, adWorks }: { config: SupabaseConfig;
     </div>
   );
 }
+function isAdWorkClosed(adWork: Pick<AdWorkRecord, "closure_status">) {
+  return adWork.closure_status === "closed" || adWork.closure_status === "closed_with_issues";
+}
+
 function AdminFinalProofSummaryPanel({
   config,
   session,
@@ -4737,32 +4726,39 @@ function AdminFinalProofSummaryPanel({
     printWindow.print();
   }
 
-  return (
-    <section className="form-section final-summary-section" aria-labelledby="final-summary-title">
-      <div className="panel-heading">
-        <div>
-          <h3 id="final-summary-title">Final Proof Summary</h3>
-          <p>Review completed work, close Ad Work, and copy or print the customer-ready summary manually.</p>
-        </div>
-        <span className="status-pill">{getCampaignClosureStatusLabel(adWork.closure_status)}</span>
-      </div>
-
-      {message && <p className="form-status admin-message" role="status">{message}</p>}
-
+  const isClosed = isAdWorkClosed(adWork);
+  const reportPanel = (
+    <CustomerReportPanel
+      key={adWork.id}
+      connection={{ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken }}
+      adWorkId={adWork.id}
+      businessName={adWork.business_name || adWork.title}
+      customerPhone={adWork.customer_phone}
+      closed={isClosed}
+      canIncludeLocation={locationProofStatus === "reviewed_by_team"}
+      photos={approvedProofRecords.map((proof) => ({
+        id: proof.id,
+        caption: proof.area_place_name || "Work photo",
+        loadUrl: () => fetchProofPhotoSignedUrl(config, session, proof.file_bucket, proof.file_path)
+      }))}
+    />
+  );
+  const closingDetails = (
+    <>
       <div className="admin-action-row">
         <button className="secondary-button" type="button" onClick={() => void loadClosureData()} disabled={isLoading}>
           {isLoading ? "Loading..." : "Refresh final summary"}
         </button>
       </div>
 
-      <div className="lead-submitted-copy">
-        <h4>Closure warnings</h4>
+      {!isClosed && <div className="lead-submitted-copy">
+        <h4>Check before you close</h4>
         {allClosureWarnings.length === 0 ? (
           <p>Ready to Close.</p>
         ) : (
           allClosureWarnings.map((warning) => <p key={warning}>{warning}</p>)
         )}
-      </div>
+      </div>}
 
       <div className="form-grid">
         <label className="checkbox-row">
@@ -4804,8 +4800,8 @@ function AdminFinalProofSummaryPanel({
         </label>
       </div>
 
-      <div className="lead-submitted-copy">
-        <h4>Phone Location Proof in Final Summary</h4>
+      <details className="more-details-block">
+        <summary>Phone Location Proof in Final Summary</summary>
         <dl className="lead-detail-grid">
           <div>
             <dt>Phone Location Proof Status</dt>
@@ -4884,7 +4880,7 @@ function AdminFinalProofSummaryPanel({
           <h5>Customer-safe wording preview</h5>
           <pre>{locationProofPreview}</pre>
         </div>
-      </div>
+      </details>
 
       <div className="admin-action-row">
         <button className="secondary-button" type="button" onClick={() => void handlePrepareSummary()} disabled={Boolean(savingKey)}>
@@ -4959,21 +4955,35 @@ function AdminFinalProofSummaryPanel({
         </button>
         <span className="status-pill">{getCustomerUpdateSharingStatusLabel(summary?.shared_status ?? adWork.final_summary_shared_status)}</span>
       </div>
+    </>
+  );
 
-      <CustomerReportPanel
-        key={adWork.id}
-        connection={{ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken }}
-        adWorkId={adWork.id}
-        businessName={adWork.business_name || adWork.title}
-        customerPhone={adWork.customer_phone}
-        closed={adWork.closure_status === "closed" || adWork.closure_status === "closed_with_issues"}
-        canIncludeLocation={locationProofStatus === "reviewed_by_team"}
-        photos={approvedProofRecords.map((proof) => ({
-          id: proof.id,
-          caption: proof.area_place_name || "Work photo",
-          loadUrl: () => fetchProofPhotoSignedUrl(config, session, proof.file_bucket, proof.file_path)
-        }))}
-      />
+  return (
+    <section className="form-section final-summary-section" aria-labelledby="final-summary-title">
+      <div className="panel-heading">
+        <div>
+          <h3 id="final-summary-title">Final Proof Summary</h3>
+          <p>{isClosed ? "This work is closed. Send the customer their report from here." : "Review completed work, close Ad Work, and send the customer their report."}</p>
+        </div>
+        <span className="status-pill">{getCampaignClosureStatusLabel(adWork.closure_status)}</span>
+      </div>
+
+      {message && <p className="form-status admin-message" role="status">{message}</p>}
+
+      {isClosed ? (
+        <>
+          {reportPanel}
+          <details className="more-details-block">
+            <summary>How this work was closed</summary>
+            {closingDetails}
+          </details>
+        </>
+      ) : (
+        <>
+          {closingDetails}
+          {reportPanel}
+        </>
+      )}
     </section>
   );
 }
@@ -6416,6 +6426,34 @@ function DeviceRegistryView({ config, session }: { config: SupabaseConfig; sessi
 function AuditView({ config, session }: { config: SupabaseConfig; session: AuthSession }) {
   return <OperationsAuditWorkbench connection={{ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken }} />;
 }
+type AdminNavItem = { id: AdminView; label: string; icon: typeof LayoutDashboard; intro: string };
+
+// The menu name is also the page title, so the two always match.
+const dailyNavItems: AdminNavItem[] = [
+  { id: "dashboard", label: "Today", icon: LayoutDashboard, intro: "See what needs attention and open the next action." },
+  { id: "enquiries", label: businessLabels.admin.enquiries, icon: Inbox, intro: "Follow up with customers and turn agreed enquiries into ad work." },
+  { id: "adWorks", label: businessLabels.admin.adWorks, icon: Megaphone, intro: "Plan the work, follow it, check the photos and finish." },
+  { id: "customers", label: "Customers", icon: Users, intro: "Find a customer, see their past work, and start new work for them." },
+  { id: "drivers", label: businessLabels.admin.drivers, icon: UserRoundCheck, intro: "Approved drivers and their details." },
+  { id: "driverApplications", label: "Driver Requests", icon: FileClock, intro: "Check new driver registrations and approve them." },
+  { id: "vehicles", label: businessLabels.admin.vehicles, icon: Truck, intro: "Approve vehicles and keep their speaker details up to date." },
+  { id: "devices", label: "GPS Devices", icon: Cpu, intro: "GPS devices fitted to your vehicles." },
+  { id: "trackingHealth", label: "Location Health", icon: Activity, intro: "Check that phones and GPS devices are sending locations." },
+  { id: "places", label: "Towns & Areas", icon: MapPin, intro: "Set up the towns you work in and the places customers ask for." }
+];
+
+const moreNavItems: AdminNavItem[] = [
+  { id: "commercial", label: "Payments & Changes", icon: ClipboardCheck, intro: "Record payments, and cancel or move work to other dates." },
+  { id: "operations", label: "Downloads", icon: Download, intro: "Preview and download your records as a file." },
+  { id: "audit", label: "Activity", icon: FileClock, intro: "See who changed what, and when." },
+  { id: "alerts", label: "Alerts", icon: BellRing, intro: "Problems found automatically during work." },
+  { id: "intelligence", label: "Data Checks", icon: BrainCircuit, intro: "Technical checks on the quality of location data." }
+];
+
+const adminNavItems = [...dailyNavItems, ...moreNavItems];
+
+const isNarrowAdminScreen = () => typeof window.matchMedia === "function" && window.matchMedia("(max-width: 900px)").matches;
+
 function AdminShell({
   productName,
   children,
@@ -6431,26 +6469,13 @@ function AdminShell({
   activeView?: AdminView;
   onViewChange?: (view: AdminView) => void;
 }) {
-  const navItems: { id: AdminView; label: string; icon: typeof LayoutDashboard }[] = [
-    { id: "dashboard", label: "Today", icon: LayoutDashboard },
-    { id: "enquiries", label: businessLabels.admin.enquiries, icon: Inbox },
-    { id: "adWorks", label: businessLabels.admin.adWorks, icon: Megaphone },
-    { id: "customers", label: "Customers", icon: Users },
-    { id: "places", label: "Towns & Areas", icon: MapPin },
-    { id: "driverApplications", label: "Requests", icon: UserRoundCheck },
-    { id: "drivers", label: businessLabels.admin.drivers, icon: Users },
-    { id: "vehicles", label: businessLabels.admin.vehicles, icon: Truck },
-    { id: "devices", label: businessLabels.admin.devices, icon: Cpu },
-    { id: "trackingHealth", label: "Tracking Health", icon: Cpu },
-    { id: "alerts", label: "Alerts", icon: FileClock },
-    { id: "intelligence", label: "Intelligence & Adapters", icon: BrainCircuit },
-    { id: "commercial", label: "Commercial & Schedule", icon: ClipboardCheck },
-    { id: "operations", label: "Operations & Exports", icon: ClipboardCheck },
-    { id: "audit", label: "Activity", icon: FileClock }
-  ];
+
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  // Phones show the first four sections, so any other open section sits behind More.
+  const isBehindMore = moreNavItems.some((item) => item.id === activeView);
+  const isBehindMoreOnPhone = isBehindMore || dailyNavItems.slice(4).some((item) => item.id === activeView);
 
   useEffect(() => {
-    // On phones the sections are one row that scrolls sideways; keep the open one in view.
     const current = document.querySelector<HTMLElement>(".admin-nav-list [aria-current=\"page\"]");
     if (current && typeof current.scrollIntoView === "function") {
       current.scrollIntoView({ block: "nearest", inline: "center" });
@@ -6469,8 +6494,21 @@ function AdminShell({
         </a>
 
         {profile && activeView && onViewChange && (
-          <nav className="admin-nav-list">
-            {navItems.map((item) => {
+          <nav className={isMoreOpen ? "admin-nav-list is-open" : "admin-nav-list"} id="admin-nav">
+            {[...dailyNavItems, null, ...(isMoreOpen ? moreNavItems : [])].map((item) => {
+              if (!item) return (
+                <button
+                  className={"admin-nav-more" + (isMoreOpen ? "" : isBehindMore ? " is-active" : isBehindMoreOnPhone ? " is-active-on-phone" : "")}
+                  key="more"
+                  type="button"
+                  aria-expanded={isMoreOpen}
+                  aria-controls="admin-nav"
+                  onClick={() => setIsMoreOpen((open) => !open)}
+                >
+                  {isMoreOpen ? <ChevronUp size={20} aria-hidden="true" /> : <MoreHorizontal size={20} aria-hidden="true" />}
+                  <span>{isMoreOpen ? "Less" : "More"}</span>
+                </button>
+              );
               const Icon = item.icon;
               return (
                 <button
@@ -6478,7 +6516,11 @@ function AdminShell({
                   key={item.id}
                   type="button"
                   aria-current={item.id === activeView ? "page" : undefined}
-                  onClick={() => onViewChange(item.id)}
+                  onClick={() => {
+                    // On phones the open menu covers the page, so close it again.
+                    if (isNarrowAdminScreen()) setIsMoreOpen(false);
+                    onViewChange(item.id);
+                  }}
                 >
                   <Icon size={20} aria-hidden="true" />
                   <span>{item.label}</span>
@@ -6611,6 +6653,7 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
   const [loadError, setLoadError] = useState("");
   const [saveMessage, setSaveMessage] = useState("");
   const [newEnquiry, setNewEnquiry] = useState<EnquiryPrefill | null>(null);
+  const enquiryDetailRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const update = (event: Event) => setSession((event as CustomEvent<AuthSession>).detail);
@@ -6954,6 +6997,7 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
   }
 
   const connection = { url: config.url, anonKey: config.anonKey, accessToken: session.accessToken };
+  const activeNavItem = adminNavItems.find((item) => item.id === activeView) ?? dailyNavItems[0];
 
   return (
     <AdminShell
@@ -6971,43 +7015,10 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
       <section className="work-surface admin-surface" aria-labelledby="admin-title">
         <div className="admin-heading">
           <div>
-            <p className="eyebrow">Admin</p>
-            <h1 id="admin-title">
-              {activeView === "dashboard" && businessLabels.admin.dashboard}
-              {activeView === "enquiries" && businessLabels.admin.enquiries}
-              {activeView === "adWorks" && businessLabels.admin.adWorks}
-              {activeView === "customers" && "Customers"}
-              {activeView === "places" && "Towns and areas"}
-              {activeView === "driverApplications" && businessLabels.admin.driverApplications}
-              {activeView === "drivers" && businessLabels.admin.drivers}
-              {activeView === "vehicles" && businessLabels.admin.vehicles}
-              {activeView === "devices" && businessLabels.admin.devices}
-              {activeView === "trackingHealth" && "Tracking Health"}
-              {activeView === "alerts" && "Alerts"}
-              {activeView === "intelligence" && "Intelligence and Adapter Readiness"}
-              {activeView === "commercial" && "Commercial and schedule operations"}
-              {activeView === "operations" && "Operations and governed exports"}
-              {activeView === "audit" && "Activity"}
-            </h1>
-            <p>
-              {activeView === "dashboard" && "See what needs attention and open the next action."}
-              {activeView === "enquiries" && "View enquiries, follow up with customers, and create planned ad work."}
-              {activeView === "adWorks" && "Plan advertisement work, schedules, areas, proof needed, and customer updates."}
-              {activeView === "customers" && "Find a customer, see their past work, and start new work for them."}
-              {activeView === "places" && "Set up the towns you work in and the places customers ask for."}
-              {activeView === "driverApplications" && "Review driver registrations, approve records, and handle duplicate submissions."}
-              {activeView === "drivers" && "Manage approved drivers and onboarding status."}
-              {activeView === "vehicles" && "Manage vehicle approval, Speaker equipment details, and Vehicle GPS Device readiness."}
-              {activeView === "devices" && "Manage physical device identity, vehicle links, installation, lifecycle, and safe credential metadata."}
-              {activeView === "trackingHealth" && "Review phone and physical-device health separately without maps or M23 comparison."}
-              {activeView === "alerts" && "Review deterministic operational alerts and lifecycle history."}
-              {activeView === "intelligence" && "Review vendor-neutral adapter readiness, data quality, explainable statistical signals, and model-governance gates."}
-              {activeView === "commercial" && "Track payment status and perform governed cancellation or rescheduling without rewriting field evidence."}
-              {activeView === "operations" && "Preview and download allowlisted operational data with immutable export receipts and privacy-safe boundaries."}
-              {activeView === "audit" && "Review safe operational changes without exposing private values."}
-            </p>
+            <h1 id="admin-title">{activeNavItem.label}</h1>
+            <p>{activeNavItem.intro}</p>
           </div>
-          <button className="secondary-button refresh-button" type="button" onClick={handleRefresh} disabled={isLoading}>
+          <button className="secondary-button refresh-button" type="button" onClick={handleRefresh} disabled={isLoading} aria-label={isLoading ? "Loading" : "Refresh"}>
             <RefreshCw size={18} aria-hidden="true" />
             <span>{isLoading ? "Loading..." : "Refresh"}</span>
           </button>
@@ -7025,7 +7036,7 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
               if (adWorkId) { setSelectedAdWorkId(adWorkId); setIsAdWorkListVisible(false); }
             }}
           />
-        )}        {activeView === "enquiries" && <EnquirySummaryCards enquiries={enquiries} />}
+        )}
 
         {loadError && <p className="form-alert admin-message" role="alert">{loadError}</p>}
         {saveMessage && <p className="form-status admin-message" role="status">{saveMessage}</p>}
@@ -7073,12 +7084,13 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
         ) : (
           <div className="admin-action-row"><button className="primary-button" type="button" onClick={() => { setSaveMessage(""); setNewEnquiry({}); }}><Plus size={18} aria-hidden="true" /> Add enquiry</button></div>
         ))}
+        {activeView === "enquiries" && !newEnquiry && <EnquirySummaryCards enquiries={enquiries} />}
 
         {activeView === "enquiries" && (
-          <div className="admin-lead-layout">
+          <div className="admin-lead-layout enquiry-layout">
             <section className="lead-list-panel" aria-labelledby="lead-list-title">
               <div className="panel-heading">
-                <h2 id="lead-list-title">Enquiries</h2>
+                <h2 id="lead-list-title">All enquiries</h2>
                 <span>{filteredEnquiries.length} shown</span>
               </div>
 
@@ -7113,6 +7125,7 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
                     {enquiryCityOptions.map((city) => <option key={city} value={city}>{city}</option>)}
                   </select>
                 </label>
+                <details className="filter-date-options"><summary>More filters</summary><div className="form-grid">
                 <label>
                   Package
                   <select
@@ -7137,28 +7150,33 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
                     ))}
                   </select>
                 </label>
+                </div></details>
               </div>
 
               <div className="lead-list">
                 {filteredEnquiries.map((enquiry) => (
                   <button
-                    className={enquiry.id === selectedEnquiryId ? "lead-row is-selected" : "lead-row"}
+                    className={enquiry.id === selectedEnquiryId ? "enquiry-row is-selected" : "enquiry-row"}
                     type="button"
                     key={enquiry.id}
-                    onClick={() => setSelectedEnquiryId(enquiry.id)}
+                    aria-pressed={enquiry.id === selectedEnquiryId}
+                    onClick={() => {
+                      setSelectedEnquiryId(enquiry.id);
+                      // With one column the details sit below the list, out of sight.
+                      if (window.matchMedia?.("(max-width: 1180px)").matches) requestAnimationFrame(() => enquiryDetailRef.current?.scrollIntoView({ block: "start" }));
+                    }}
                   >
-                    <span>
+                    <span className="enquiry-row-main">
                       <strong>{enquiry.customer_name}</strong>
                       <small>{enquiry.business_name}</small>
                     </span>
-                    <span>{enquiry.phone}</span>
-                    <span>{enquiry.city}</span>
-                    <span>{formatDate(enquiry.preferred_start_date)}</span>
-                    <span>{enquiry.number_of_days} day{enquiry.number_of_days === 1 ? "" : "s"}</span>
-                    <span>{packageInterestLabels[enquiry.package_interest]}</span>
-                    <span>{liveTrackingNeedLabels[enquiry.live_tracking_needed]}</span>
                     <span className="status-pill">{getEnquiryStatusLabel(enquiry.status)}</span>
-                    <span>{formatDate(enquiry.follow_up_date)}</span>
+                    <span className="enquiry-row-meta">
+                      <span>{enquiry.phone}</span>
+                      <span>{enquiry.city}</span>
+                      <span>{enquiry.preferred_start_date ? formatDate(enquiry.preferred_start_date) : "No date yet"}, {enquiry.number_of_days} day{enquiry.number_of_days === 1 ? "" : "s"}</span>
+                      {enquiry.follow_up_date && <span>Follow up {formatDate(enquiry.follow_up_date)}</span>}
+                    </span>
                   </button>
                 ))}
                 {!isLoading && filteredEnquiries.length === 0 && (
@@ -7167,10 +7185,10 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
               </div>
             </section>
 
-            <section className="lead-detail-panel" aria-labelledby="lead-detail-title">
+            <section className="lead-detail-panel" aria-labelledby="lead-detail-title" ref={enquiryDetailRef}>
               {!selectedEnquiry || !draft ? (
                 <div>
-                  <h2 id="lead-detail-title">Lead details</h2>
+                  <h2 id="lead-detail-title">Enquiry details</h2>
                   <p>Select an enquiry to view details.</p>
                 </div>
               ) : (
@@ -7316,7 +7334,7 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
           <div className={isAdWorkListVisible ? "admin-lead-layout ad-work-layout show-list" : "admin-lead-layout ad-work-layout show-detail"}>
             <section className="lead-list-panel ad-work-list-panel" aria-labelledby="ad-work-list-title">
               <div className="panel-heading">
-                <h2 id="ad-work-list-title">Ad Works</h2>
+                <h2 id="ad-work-list-title">All work</h2>
                 <span>{filteredAdWorks.length} shown</span>
               </div>
 
@@ -7370,19 +7388,20 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
 
                   {(() => {
                     const nextAction = getAdWorkNextAction(selectedAdWork, selectedAdWorkDays);
+                    const isFinished = isAdWorkClosed(selectedAdWork);
                     return (
                       <>
                         <div className="workflow-phase-bar" aria-label="Work progress">
                           {(["prepare", "do_work", "finish"] as const).map((phase, index) => (
-                            <div className={nextAction.phase === phase ? "is-current" : ""} key={phase}>
+                            <div className={isFinished ? "is-done" : nextAction.phase === phase ? "is-current" : ""} key={phase}>
                               <span>{index + 1}</span>
                               <strong>{phase === "prepare" ? "Prepare" : phase === "do_work" ? "Do Work" : "Finish"}</strong>
                             </div>
                           ))}
                         </div>
-                        <section className="next-action-card" aria-labelledby="next-action-title">
+                        <section className={isFinished ? "next-action-card is-done" : "next-action-card"} aria-labelledby="next-action-title">
                           <div>
-                            <p className="eyebrow">Next action</p>
+                            <p className="eyebrow">{isFinished ? "Done" : "Next action"}</p>
                             <h3 id="next-action-title">{nextAction.label}</h3>
                             <p>{nextAction.helper}</p>
                           </div>

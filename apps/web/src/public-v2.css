@@ -25,8 +25,14 @@
   background: rgba(255, 248, 236, 0.98);
 }
 
+.kootha-topbar .kootha-brand {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
 .kootha-topbar .nav-actions a:not(.nav-link) {
-  padding: 12px 4px;
+  padding: 14px 4px;
 }
 
 .kootha-hero {
@@ -41,18 +47,6 @@
   overflow: hidden;
   background-color: var(--kootha-orange);
   color: #fffdf8;
-}
-
-.kootha-hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background-image:
-    linear-gradient(rgba(120, 31, 7, 0.13), rgba(120, 31, 7, 0.13)),
-    url("/assets/kootha-town-road-static.webp");
-  background-position: center;
-  background-size: cover;
 }
 
 .kootha-hero::after {
@@ -89,7 +83,7 @@
 }
 
 .kootha-hero .hero-copy > p:not(.eyebrow) {
-  max-width: 620px;
+  max-width: 540px;
   color: #fff2e7;
   font-size: 21px;
 }
@@ -104,8 +98,14 @@
   background: #000;
 }
 
+.hero-action-row {
+  align-items: center;
+}
+
 .hero-action-row a {
   gap: 9px;
+  min-height: 56px;
+  margin: 0;
 }
 
 .hero-call-button {
@@ -159,13 +159,22 @@
   padding: 0;
   margin: 0;
   list-style: none;
-  border-top: 3px solid var(--kootha-ink);
+}
+
+/* Each step draws the line to the next one, so it ends at the last step. */
+.service-timeline li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: -24px;
+  height: 3px;
+  background: var(--kootha-ink);
 }
 
 .service-timeline li {
   position: relative;
-  min-height: 264px;
-  padding: 34px 24px 20px 0;
+  padding: 34px 24px 8px 0;
 }
 
 .service-timeline li + li {
@@ -209,10 +218,10 @@
 .proof-band {
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(300px, 0.8fr) minmax(220px, 0.55fr);
-  gap: clamp(28px, 5vw, 72px);
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+  gap: clamp(32px, 7vw, 96px);
   align-items: center;
-  padding: 64px max(18px, calc((100vw - 1120px) / 2));
+  padding: 72px max(18px, calc((100vw - 1120px) / 2));
   background: var(--kootha-ink);
   color: #fffdf8;
 }
@@ -222,18 +231,14 @@
   color: #fffdf8;
 }
 
-.proof-band-copy p:last-child {
-  color: #d9cec2;
-}
-
 .proof-list {
   display: grid;
-  gap: 0;
+  margin-top: 26px;
   border-top: 1px solid #5b5149;
 }
 
 .proof-list span {
-  min-height: 64px;
+  min-height: 58px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -246,10 +251,125 @@
   color: #7fce92;
 }
 
-.proof-band > img {
-  width: 100%;
-  border: 4px solid #fff8ec;
+/* The sample report, drawn as the sheet the customer opens. */
+.report-preview {
+  display: grid;
+  gap: 6px;
+  padding: 24px;
   border-radius: 8px;
+  background: var(--kootha-paper);
+  color: var(--kootha-ink);
+}
+
+.report-preview-label {
+  color: var(--kootha-muted);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.report-preview-name {
+  font-size: 27px;
+  line-height: 1.15;
+}
+
+.report-preview-dates {
+  font-size: 15px;
+}
+
+.report-preview-photos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+
+.report-preview-photos img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.report-preview-areas > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid #e6dccb;
+}
+
+.report-preview-areas .is-covered { color: var(--kootha-green); }
+.report-preview-areas .is-missed { color: var(--kootha-red); }
+
+.report-preview-open {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--kootha-orange-dark);
+  font-weight: 900;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.contact-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.contact-links a {
+  min-height: 56px;
+  gap: 9px;
+  margin: 0;
+}
+
+.contact-links svg {
+  flex: none;
+}
+
+.kootha-hero .contact-links .secondary-button {
+  border-color: #fff2e7;
+  background: transparent;
+  color: #fffdf8;
+}
+
+.contact-panel {
+  padding: clamp(22px, 4vw, 36px);
+  border: 1px solid var(--kootha-border);
+  border-radius: 8px;
+  background: var(--kootha-paper);
+}
+
+.contact-panel h3 {
+  margin: 0 0 8px;
+  font-size: 26px;
+}
+
+.contact-panel > p {
+  margin: 0;
+}
+
+.contact-panel ul {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0 26px;
+  padding: 0;
+  list-style: none;
+}
+
+.contact-panel li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-weight: 700;
+}
+
+.contact-panel li svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--kootha-green);
 }
 
 .kootha-enquiry-section {
@@ -399,7 +519,16 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  padding: 20px 0;
+  padding: 0;
+}
+
+.faq-section .faq-list summary {
+  padding: 18px 0;
+}
+
+.faq-section .faq-list details > p {
+  margin: 0;
+  padding-bottom: 20px;
 }
 
 .faq-section .faq-list details:first-child {
@@ -421,6 +550,16 @@
   width: min(250px, 72vw);
 }
 
+.site-footer a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.site-footer p a {
+  color: inherit;
+}
+
 .site-footer p {
   margin: 0;
   font-size: 15px;
@@ -432,10 +571,6 @@
     min-height: 640px;
     height: min(680px, calc(100svh - 68px));
     background-position: initial;
-  }
-
-  .kootha-hero::before {
-    background-position: 58% center;
   }
 
   .kootha-hero .hero-copy {
@@ -465,8 +600,8 @@
     position: static;
   }
 
-  .proof-band > img {
-    max-width: 320px;
+  .report-preview {
+    max-width: 460px;
   }
 }
 
@@ -490,10 +625,6 @@
     min-height: 600px;
     height: min(620px, calc(100svh - 68px));
     background-position: initial;
-  }
-
-  .kootha-hero::before {
-    background-position: 63% center;
   }
 
   .kootha-hero .hero-copy {
@@ -525,9 +656,26 @@
 
   .service-timeline {
     grid-template-columns: 1fr;
-    border-top: 0;
-    border-left: 3px solid var(--kootha-ink);
     margin-left: 18px;
+  }
+
+  .service-timeline li:not(:last-child)::before {
+    top: 0;
+    bottom: 0;
+    left: -1px;
+    right: auto;
+    width: 3px;
+    height: auto;
+  }
+
+  .section-heading-row {
+    gap: 10px;
+    margin-bottom: 30px;
+  }
+
+  .contact-links {
+    width: 100%;
+    flex-direction: column;
   }
 
   .service-timeline li,
@@ -557,6 +705,11 @@
 
   .form-action-row .primary-button {
     flex: 1;
+  }
+
+  .site-footer nav {
+    justify-content: flex-start;
+    gap: 4px 24px;
   }
 
   .site-footer {

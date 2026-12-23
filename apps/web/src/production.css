@@ -1,5 +1,5 @@
 .language-switch {
-  min-height: 42px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid currentColor;
   border-radius: 6px;
@@ -63,7 +63,7 @@
 
 @media (max-width: 760px) {
   .kootha-topbar .nav-actions > a:not(.nav-link) { display: none; }
-  .language-switch { min-height: 38px; padding-inline: 10px; }
+  .language-switch { padding-inline: 10px; }
   .legal-page > header { padding-inline: 18px; }
   .legal-page header img { width: 132px; }
 }

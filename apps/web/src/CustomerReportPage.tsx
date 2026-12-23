@@ -4,6 +4,7 @@ import {
   formatApproxDistance, formatIndiaDate, formatIndiaTime, formatMinutes, getAreaMarkedByLabel, getAreaStatusLabel, workingMinutes
 } from "@kootha/shared";
 import type { CustomerReport, ReportLocale } from "@kootha/shared";
+import { loadSamplePhoto, sampleReport } from "./sample-report";
 import "./customer-report.css";
 
 const text = {
@@ -199,23 +200,6 @@ export function CustomerReportPage({ productName }: { productName: string }) {
   );
 }
 
-const sampleReport: CustomerReport = {
-  version: 1, reference: "SAMPLE", businessName: "Sample Textiles", customerName: "Sample customer", title: "Festival offer announcement", town: "Ongole",
-  message: "Festival offer: 20% off on all sarees this week at Sample Textiles, Main Road.",
-  startDate: "2026-10-10", endDate: "2026-10-11", plannedAreasText: null, outcome: "completed",
-  areas: [
-    { name: "Bus Stand", status: "covered", markedBy: "location", firstSeenAt: "2026-10-10T04:12:00Z" },
-    { name: "Main Road", status: "covered", markedBy: "location", firstSeenAt: "2026-10-10T05:40:00Z" },
-    { name: "Market Area", status: "covered", markedBy: "team", firstSeenAt: null },
-    { name: "Colony", status: "missed", markedBy: null, firstSeenAt: null }
-  ],
-  days: [
-    { date: "2026-10-10", status: "completed", startedAt: "2026-10-10T04:00:00Z", completedAt: "2026-10-10T11:30:00Z", breakMinutes: 45, photosApproved: 4, note: "Good crowd near the bus stand in the evening.", areasSeen: ["Bus Stand", "Main Road"], approxDistanceMeters: 18400, stopCount: 3 },
-    { date: "2026-10-11", status: "completed", startedAt: "2026-10-11T04:05:00Z", completedAt: "2026-10-11T10:50:00Z", breakMinutes: 40, photosApproved: 3, note: null, areasSeen: ["Main Road"], approxDistanceMeters: 15100, stopCount: 2 }
-  ],
-  locationIncluded: true, approxDistanceMeters: 33500, teamNote: null, generatedAt: "2026-10-12T05:00:00Z"
-};
-
 export function SampleReportPage({ productName }: { productName: string }) {
   const [locale, setLocale] = useState<ReportLocale>(() => { try { return localStorage.getItem("kootha-locale") === "te" ? "te" : "en"; } catch { return "en"; } });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
@@ -225,11 +209,11 @@ export function SampleReportPage({ productName }: { productName: string }) {
         <a href="/" aria-label={productName}><img src="/assets/kootha-logo.svg" alt={productName} /></a>
         <div>
           <button type="button" className="language-switch" onClick={() => setLocale((current) => current === "en" ? "te" : "en")}>{text[locale].language}</button>
-          <a className="primary-button" href="/#enquiry">{locale === "te" ? "విచారణ పంపండి" : "Send enquiry"}</a>
+          <a className="primary-button" href="/#enquiry">{locale === "te" ? "సంప్రదించండి" : "Contact us"}</a>
         </div>
       </div>
-      <p className="report-sample">{locale === "te" ? "ఇది నమూనా మాత్రమే. ఇందులోని వ్యాపారం, పని, అంకెలు కల్పితం. అసలు నివేదికలో పని ఫోటోలు కూడా ఉంటాయి." : "This is a sample. The business, work and figures are made up. A real report also shows photos of the work."}</p>
-      <CustomerReportDocument report={sampleReport} locale={locale} />
+      <p className="report-sample">{locale === "te" ? "ఇది నమూనా మాత్రమే. ఇందులోని వ్యాపారం, పని, ఫోటోలు, అంకెలు కల్పితం." : "This is a sample. The business, work, photos and figures are made up."}</p>
+      <CustomerReportDocument report={sampleReport[locale]} locale={locale} loadPhoto={loadSamplePhoto} />
     </main>
   );
 }

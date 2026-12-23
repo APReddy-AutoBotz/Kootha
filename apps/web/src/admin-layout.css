@@ -1,0 +1,93 @@
+/* Menu, enquiries list and finished work. Loaded after the other admin styles. */
+.admin-app-main .panel-heading h2, .admin-app-main .lead-detail-panel h2 { margin: 0; font-size: 1.6rem; line-height: 1.2; overflow-wrap: anywhere; }
+.admin-app-main .panel-heading > span { flex: none; white-space: nowrap; }
+.admin-app-main .panel-heading p { margin: 4px 0 0; }
+
+/* Menu */
+.admin-nav-list { gap: 3px; padding-block: 12px; }
+.admin-nav-list button { min-height: 46px; }
+.admin-nav-list .admin-nav-more { color: #d9cdc2; border-top: 1px solid #4d443d; border-radius: 0 0 6px 6px; margin-top: 6px; }
+.admin-nav-list .admin-nav-more.is-active { border-radius: 6px; color: #fffdf8; }
+.admin-sidebar-footer a, .admin-sidebar-footer button { min-height: 44px; }
+@media (min-width: 901px) and (max-height: 760px) {
+  .admin-brand { min-height: 66px; padding-block: 8px; }
+  .admin-brand img { width: 44px; height: 44px; flex-basis: 44px; }
+  .admin-nav-list { gap: 1px; padding-block: 6px; }
+  .admin-nav-list button { min-height: 40px; }
+  .admin-nav-list .admin-nav-more { margin-top: 2px; }
+  .admin-sidebar-footer { gap: 0; padding-block: 6px; }
+  .admin-sidebar-footer a, .admin-sidebar-footer button { min-height: 38px; }
+  .admin-profile-name { padding-block: 4px 0; }
+}
+
+/* Enquiries */
+.enquiry-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.enquiry-summary .admin-summary-card { min-height: 0; display: flex; align-items: baseline; justify-content: space-between; padding: 12px 16px; border-width: 1px; }
+.enquiry-summary .admin-summary-card strong { font-size: 26px; }
+.admin-app-main .admin-lead-layout:not(.ad-work-layout) { grid-template-columns: minmax(380px, 0.85fr) minmax(0, 1fr); gap: 20px; }
+.admin-app-main .lead-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.admin-app-main .lead-row .status-pill { white-space: nowrap; }
+.enquiry-layout .lead-list { gap: 0; margin-inline: calc(-1 * clamp(18px, 3vw, 24px)); border-top: 1px solid #d6c5b1; }
+.enquiry-layout .lead-list > .quiet-note { padding: 16px clamp(18px, 3vw, 24px); }
+.enquiry-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: start; padding: 14px clamp(18px, 3vw, 24px); border: 0; border-bottom: 1px solid #e0d2c0; border-left: 4px solid transparent; background: transparent; color: var(--kootha-ink); font: inherit; text-align: left; cursor: pointer; }
+.enquiry-row:hover { background: #fff5e8; }
+.enquiry-row.is-selected { border-left-color: var(--kootha-orange); background: #fff1de; }
+.enquiry-row-main { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.enquiry-row-main strong { font-size: 17px; }
+.enquiry-row-main small { color: var(--kootha-muted); font-size: 14px; font-weight: 700; }
+.enquiry-row .status-pill { white-space: nowrap; }
+.enquiry-row-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 15px; }
+.enquiry-row-meta > span { white-space: nowrap; }
+.enquiry-layout .filter-date-options { grid-column: 1 / -1; }
+.enquiry-layout .admin-filter-grid > label:first-child { grid-column: 1 / -1; }
+.enquiry-layout .lead-detail-panel { scroll-margin-top: 76px; }
+
+/* Work screen */
+.workflow-phase-bar .is-done { border-color: #9cc4a6; color: #1c5a35; background: #f2f8f1; }
+.workflow-phase-bar .is-done span { color: #fff; background: #2f7d46; }
+.next-action-card.is-done { border-color: #2f7d46; background: #f2f8f1; }
+.next-action-card.is-done .eyebrow { color: #1c5a35; }
+.final-summary-section { display: grid; gap: 20px; }
+.final-summary-section > *, .final-summary-section .more-details-block { margin-block: 0; }
+.final-summary-section .more-details-block[open] { display: grid; gap: 16px; }
+.final-summary-section .lead-submitted-copy { gap: 8px; }
+.final-summary-section .lead-submitted-copy :is(h4, h5, p) { margin: 0; }
+.final-summary-section .admin-action-row { flex-wrap: wrap; justify-content: flex-start; gap: 12px; padding-top: 4px; }
+.m31-report .admin-action-row { margin-block: 14px; }
+
+@media (max-width: 1180px) {
+  .admin-app-main .admin-lead-layout:not(.ad-work-layout) { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 900px) {
+  /* Four main sections and More along the bottom; More opens the full menu. */
+  .admin-nav-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: visible; padding: 7px 7px calc(7px + env(safe-area-inset-bottom, 0px)); }
+  .admin-nav-list button { min-height: 60px; font-size: 12px; }
+  .admin-nav-list:not(.is-open) button:nth-child(n + 5):not(.admin-nav-more) { display: none; }
+  .admin-nav-list .admin-nav-more { order: 1; margin: 0; border: 0; border-radius: 6px; }
+  .admin-nav-list .is-active-on-phone { background: var(--kootha-orange); color: #fffdf8; }
+  .admin-nav-list.is-open { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 72svh; overflow-y: auto; }
+  .admin-nav-list.is-open button { background: #2f2923; }
+  .admin-nav-list.is-open button.is-active { background: var(--kootha-orange); }
+}
+
+@media (max-width: 720px) {
+  .admin-app-main .admin-heading { position: relative; padding-right: 60px; }
+  .admin-app-main .admin-heading p { font-size: 15px; }
+  .admin-app-main .refresh-button { position: absolute; top: 0; right: 0; width: 46px; min-height: 46px; padding: 0; }
+  .refresh-button span { display: none; }
+  .admin-app-main .panel-heading { align-items: center; flex-flow: row wrap; }
+  .enquiry-summary { gap: 6px; }
+  .enquiry-summary .admin-summary-card { flex-direction: column-reverse; align-items: center; gap: 4px; padding: 10px 4px; text-align: center; }
+  .enquiry-summary .admin-summary-card span { font-size: 12.5px; line-height: 1.2; }
+  .enquiry-summary .admin-summary-card strong { font-size: 22px; }
+  .enquiry-layout .lead-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-app-main .enquiry-layout .admin-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .final-summary-section .admin-action-row { flex-direction: column; align-items: stretch; }
+}
+
+.m31-report .form-grid, .m31-report fieldset { margin-top: 16px; }
+.m31-area-line > button { flex: none; white-space: nowrap; }
+@media (max-width: 900px) {
+  .admin-nav-list button { padding-inline: 2px; }
+}

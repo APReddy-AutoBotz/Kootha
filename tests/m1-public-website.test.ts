@@ -18,7 +18,7 @@ describe("M1 public website", () => {
   it("uses the centralized product name on the public website", () => {
     expect(webAppSource).toContain("resolveProductName");
     expect(webAppSource).toContain("productName");
-    expect(webAppSource).toContain("Work planned clearly. Proof shared simply.");
+    expect(webAppSource).toContain("Your ad, heard street by street.");
     expect(sharedEnquirySource).toContain("Advertisement work with clear proof");
     expect(sharedEnquirySource).toContain("Kootha team");
   });
@@ -43,14 +43,14 @@ describe("M1 public website", () => {
     expect(existsSync(path.resolve("apps/web/public/assets/kootha-logo-tagline.svg"))).toBe(true);
     expect(existsSync(path.resolve("apps/web/public/assets/kootha-logo-bird-approved.png"))).toBe(true);
     expect(webAppSource).toContain("Your message. Everywhere.");
-    expect(existsSync(path.resolve("apps/web/public/assets/kootha-town-road-static.webp"))).toBe(true);
-    expect(publicCss).toContain("kootha-town-road-static.webp");
-    expect(publicCss).not.toContain("kootha-vehicle-drive");
-    expect(webAppSource).not.toContain("kootha-motion-vehicle");
+    for (const layer of ["street", "van", "van-shadow", "wheel-front", "wheel-front-spin", "wheel-rear", "wheel-rear-spin"]) {
+      expect(existsSync(path.resolve(`apps/web/public/assets/hero/${layer}.webp`))).toBe(true);
+    }
     expect(publicCss).not.toContain("padding: 72px 48%");
     expect(publicCss).toContain("overflow-wrap: normal");
-    expect(webAppSource).toContain("/assets/illustration-enquiry.svg");
-    expect(webAppSource).toContain("/assets/illustration-summary.svg");
+    for (const photo of ["van", "market"]) {
+      expect(existsSync(path.resolve(`apps/web/public/assets/sample/${photo}.jpg`))).toBe(true);
+    }
   });
 
   it("keeps env example values as placeholders only", () => {

@@ -7,6 +7,7 @@ import "./styles.css";
 import "./public-v2.css";
 import "./admin-v2.css";
 import "./production.css";
+import "./admin-layout.css";
 
 initializeWebTelemetry();
 

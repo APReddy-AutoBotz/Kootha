@@ -217,9 +217,9 @@ async function publicPages(context, label) {
   }
   await page.goto(siteUrl + "/", { waitUntil: "domcontentloaded" });
   await settle(page);
-  const formCount = await page.locator("form").count();
-  if (formCount === 0) problem(label + " home page", "The enquiry form is missing.");
-  else ok(label + " home page has the enquiry form");
+  const formCount = await page.locator("form, .contact-panel").count();
+  if (formCount === 0) problem(label + " home page", "The enquiry form or contact panel is missing.");
+  else ok(label + " home page has a way to get in touch");
   watcher.take();
 
   const english = (await page.locator("h1").first().innerText()).trim();
@@ -325,6 +325,12 @@ async function reportJourney(context, page, watcher, where, adWorkId) {
   await customer.close();
 }
 
+// The less used sections sit behind More. On phones it closes after each choice.
+async function openMore(page) {
+  const more = page.locator('.admin-nav-more[aria-expanded="false"]');
+  if (await more.count() > 0) await more.click();
+}
+
 async function adminPages(context, credentials, label, { act }) {
   const page = await context.newPage();
   const watcher = watch(page);
@@ -339,7 +345,9 @@ async function adminPages(context, credentials, label, { act }) {
     await page.locator(".admin-nav-list button").first().waitFor({ timeout: 20000 }).catch(() => {});
   }
   await settle(page);
-  const navCount = await page.locator(".admin-nav-list button").count();
+  await openMore(page);
+  const sections = page.locator(".admin-nav-list button:not(.admin-nav-more)");
+  const navCount = await sections.count();
   if (navCount === 0) {
     const shown = (await page.locator("body").innerText()).slice(0, 300);
     problem(where + " login", "Signing in did not open the admin page. Screen shows: " + shown);
@@ -350,10 +358,12 @@ async function adminPages(context, credentials, label, { act }) {
   ok(where + " login opens " + navCount + " sections");
 
   for (let index = 0; index < navCount; index += 1) {
-    const button = page.locator(".admin-nav-list button").nth(index);
+    await openMore(page);
+    const button = sections.nth(index);
     const name = (await button.innerText()).trim();
     const section = where + " section " + name;
     if (!(await button.isVisible())) {
+      problem(section, "The section cannot be reached from the menu.");
       continue;
     }
     await button.click();

@@ -147,11 +147,7 @@ export function buildCampaignClosureReadiness(input: CampaignClosureReadinessInp
   }
 
   if (input.liveTrackingRequested === "yes" && !input.liveTrackingEnabled) {
-    warnings.push("Premium live tracking was requested but not enabled in this MVP.");
-  }
-
-  if (input.proofNeeded) {
-    warnings.push("GPS proof is not available in this version.");
+    warnings.push("The customer asked for live tracking, but it was not turned on.");
   }
 
   const canClose = hardStops.length === 0;

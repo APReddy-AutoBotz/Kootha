@@ -46,7 +46,7 @@ describe("M27 governed operations UI guardrails", () => {
 
   it("wires Operations and upgraded Activity into the existing admin shell", () => {
     expect(admin).toContain('"operations"');
-    expect(admin).toContain('Operations & Exports');
+    expect(admin).toContain('id: "operations", label: "Downloads"');
     expect(admin).toContain('<OperationsExportView');
     expect(admin).toContain('<OperationsAuditWorkbench');
   });
