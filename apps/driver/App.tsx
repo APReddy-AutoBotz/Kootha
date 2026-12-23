@@ -78,6 +78,8 @@ import {
   withDriverApiTimeout,
 } from "./src/locationProof";
 import type { BufferedLocationPoint, IdempotencyAttempt } from "./src/locationProof";
+import { translateDriverText } from "./src/translate";
+import type { DriverLocale } from "./src/translate";
 
 const productName = resolveProductName({
   productName: process.env.EXPO_PUBLIC_PRODUCT_NAME
@@ -87,7 +89,12 @@ const publicKeyHeader = ["api", "key"].join("");
 const locationBufferStorageKey = "kootha-driver-location-buffer-v1";
 const applicationSubmissionAttemptStorageKey = "kootha-driver-application-attempt-v1";
 const proofSubmissionAttemptStorageKey = "kootha-driver-proof-attempt-v1";
+const driverLocaleStorageKey = "kootha-driver-locale-v1";
+const driverMobileStorageKey = "kootha-driver-mobile-v1";
 const proofUploadRequestTimeoutMs = 60_000;
+// Longer than the slowest legitimate capture: authorization check (15 s),
+// GPS fix (30 s), saving the point (15 s) and a buffered sync.
+const staleLocationCaptureMs = 120_000;
 const locationFixUnavailableMessage = "Could not get this phone's location. Move to an open place and try again.";
 const noInternetMessage = "No internet connection. Check mobile data or Wi-Fi and try again.";
 
@@ -188,7 +195,20 @@ function createPublicHeaders(config: { anonKey: string }, json = false) {
 
 function fetchDriverApi(url: string, init: RequestInit, timeoutMs?: number) {
   return withDriverApiTimeout(
-    (signal) => fetch(url, { ...init, signal }),
+    async (signal) => {
+      const response = await fetch(url, { ...init, signal });
+      // fetch resolves once headers arrive. Read the body inside the time
+      // limit too: a connection lost mid-body otherwise leaves
+      // response.json() waiting forever, which held the location capture
+      // lock and silently skipped every later capture (phone retest,
+      // 14 Nov 2026).
+      const body = await response.text();
+      return new Response(body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    },
     timeoutMs,
   );
 }
@@ -247,6 +267,28 @@ async function loadAssignedWork(mobileNumber: string, workCode: string): Promise
   }
 
   return await response.json() as DriverWorkRow[];
+}
+
+async function setDriverAvailability(mobileNumber: string, workCode: string, available: boolean) {
+  const config = getDriverSupabaseConfig();
+
+  if (!config) {
+    throw new Error("Driver work access is not configured in this environment.");
+  }
+
+  const response = await fetchDriverApi(config.url + "/rest/v1/rpc/driver_set_availability", {
+    method: "POST",
+    headers: createPublicHeaders(config, true),
+    body: JSON.stringify({
+      p_mobile: mobileNumber.trim(),
+      p_work_code: workCode.trim(),
+      p_available: available
+    })
+  });
+
+  if (!response.ok) {
+    throw new Error("Could not save this.");
+  }
 }
 
 async function saveWorkAction(input: {
@@ -776,7 +818,8 @@ async function pruneBufferedLocationPointsForWork(work: DriverWorkRow, trackingS
 }
 
 export function App() {
-  const [locale, setLocale] = useState<"en" | "te">("en");
+  const [locale, setLocale] = useState<DriverLocale>("en");
+  const t = (text: string) => translateDriverText(text, locale);
   const [screen, setScreen] = useState<DriverScreen>("work");
   const [workPanel, setWorkPanel] = useState<WorkPanel>("work");
   const [form, setForm] = useState<DriverApplicationInput>(initialDriverApplication);
@@ -809,6 +852,8 @@ export function App() {
   const [isLocationBusy, setIsLocationBusy] = useState(false);
   const [isLocationSyncing, setIsLocationSyncing] = useState(false);
   const locationCaptureInFlight = useRef(false);
+  const locationCaptureStartedAt = useRef(0);
+  const locationCaptureAttempt = useRef(0);
   const locationCaptureGeneration = useRef(0);
   const locationSyncInFlight = useRef(false);
   const workActionInFlight = useRef(false);
@@ -916,6 +961,8 @@ export function App() {
     try {
       setIsWorkLoading(true);
       await refreshAssignedWork();
+      // Saves typing the number again next time. The Work Code is never stored.
+      void AsyncStorage.setItem(driverMobileStorageKey, mobileNumber.trim()).catch(() => undefined);
     } catch (error) {
       setWorkRows([]);
       setWorkMessage(toDriverErrorMessage(error, "Could not open assigned work."));
@@ -1136,7 +1183,13 @@ export function App() {
     showMessage = true,
     trackingStatusOverride: TrackingSessionStatus = locationStatus,
   ): Promise<boolean> {
-    if (!currentWork || workActionInFlight.current || locationCaptureInFlight.current) {
+    // A capture that has held the lock for longer than any legitimate attempt
+    // is stuck on a call that never settled. Start a fresh attempt instead of
+    // skipping capture until the network returns: in the 14 Nov 2026 retest a
+    // stuck attempt silently blocked every capture for six minutes offline.
+    const captureLockIsStale = locationCaptureInFlight.current
+      && Date.now() - locationCaptureStartedAt.current > staleLocationCaptureMs;
+    if (!currentWork || workActionInFlight.current || (locationCaptureInFlight.current && !captureLockIsStale)) {
       return false;
     }
 
@@ -1152,6 +1205,8 @@ export function App() {
     }
 
     locationCaptureInFlight.current = true;
+    locationCaptureStartedAt.current = Date.now();
+    const captureAttempt = ++locationCaptureAttempt.current;
     const captureGeneration = locationCaptureGeneration.current;
     let activeWork = currentWork;
     let bufferedPoint: BufferedLocationPoint | null = null;
@@ -1327,7 +1382,11 @@ export function App() {
       }
       return true;
     } finally {
-      locationCaptureInFlight.current = false;
+      // A stuck attempt that settles after a fresh one took over must not
+      // release the newer attempt's lock.
+      if (captureAttempt === locationCaptureAttempt.current) {
+        locationCaptureInFlight.current = false;
+      }
     }
 
     return true;
@@ -1702,18 +1761,50 @@ export function App() {
     }
   }
 
+  useEffect(() => {
+    let active = true;
+    void AsyncStorage.multiGet([driverLocaleStorageKey, driverMobileStorageKey]).then((entries) => {
+      if (!active) return;
+      const saved = Object.fromEntries(entries);
+      if (saved[driverLocaleStorageKey] === "te") setLocale("te");
+      const savedMobile = saved[driverMobileStorageKey];
+      if (savedMobile) setMobileNumber((current) => current || savedMobile);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+
+  function handleChangeLocale() {
+    const next: DriverLocale = locale === "en" ? "te" : "en";
+    setLocale(next);
+    void AsyncStorage.setItem(driverLocaleStorageKey, next).catch(() => undefined);
+  }
+
+  async function handleSetAvailability(available: boolean) {
+    setWorkMessage("");
+    try {
+      setIsWorkLoading(true);
+      await setDriverAvailability(mobileNumber, workCode, available);
+      setWorkMessage(available ? "The team can see that you are free." : "The team can see that you are not free.");
+    } catch (error) {
+      setWorkMessage(toDriverErrorMessage(error, "Could not save this."));
+    } finally {
+      setIsWorkLoading(false);
+    }
+  }
+
   function handleChangeWorkCode() {
     locationCaptureGeneration.current += 1;
     setWorkRows([]);
     setWorkPanel("work");
     setWorkMessage("");
   }
+
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView ref={screenScroll} contentContainerStyle={styles.shell} keyboardShouldPersistTaps="handled">
         <KoothaBrand name={productName} />
 
-        <Pressable style={styles.languageButton} onPress={() => setLocale((current) => current === "en" ? "te" : "en")} accessibilityRole="button">
+        <Pressable style={styles.languageButton} onPress={handleChangeLocale} accessibilityRole="button">
           <MaterialCommunityIcons name="translate" size={20} color="#b83f12" />
           <Text style={styles.languageButtonText}>{locale === "en" ? "తెలుగు" : "English"}</Text>
         </Pressable>
@@ -1747,14 +1838,14 @@ export function App() {
                   <View style={styles.introIcon}><MaterialCommunityIcons name="briefcase-search-outline" size={32} color="#fffaf1" /></View>
                   <View style={styles.introCopy}>
                     <Text style={styles.title}>{locale === "te" ? "ఈరోజు పని తెరవండి" : "Open today's work"}</Text>
-                    <Text style={styles.body}>Enter your mobile number and Work Code given by the Kootha admin.</Text>
+                    <Text style={styles.body}>{t("Enter your mobile number and Work Code given by the Kootha admin.")}</Text>
                   </View>
                 </View>
 
-                {!configured ? <Text style={styles.notice}>Driver work access is not configured in this environment.</Text> : null}
+                {!configured ? <Text style={styles.notice}>{t("Driver work access is not configured in this environment.")}</Text> : null}
 
                 <View style={styles.accessForm}>
-                  <Text style={styles.label}>Mobile number</Text>
+                  <Text style={styles.label}>{t("Mobile number")}</Text>
                   <TextInput
                     style={styles.input}
                     value={mobileNumber}
@@ -1762,17 +1853,17 @@ export function App() {
                     keyboardType="phone-pad"
                     autoComplete="tel"
                     onChangeText={setMobileNumber}
-                    placeholder="Enter mobile number"
+                    placeholder={t("Enter mobile number")}
                   />
 
-                  <Text style={styles.label}>{driverLabels.workCode}</Text>
+                  <Text style={styles.label}>{t(driverLabels.workCode)}</Text>
                   <TextInput
                     style={styles.input}
                     value={workCode}
                     maxLength={20}
                     autoCapitalize="characters"
                     onChangeText={setWorkCode}
-                    placeholder="Enter Work Code"
+                    placeholder={t("Enter Work Code")}
                   />
 
                   <PrimaryButton
@@ -1781,48 +1872,48 @@ export function App() {
                     disabled={isWorkLoading}
                     onPress={handleOpenWork}
                   />
-                  {workMessage ? <Text style={styles.notice}>{workMessage}</Text> : null}
+                  {workMessage ? <Text style={styles.notice}>{t(workMessage)}</Text> : null}
                 </View>
 
                 <Pressable style={styles.helpLink} onPress={() => void handleCallAdmin()}>
                   <MaterialCommunityIcons name="phone-outline" size={21} color="#b83f12" />
-                  <Text style={styles.helpLinkText}>Need help? Call Kootha admin</Text>
+                  <Text style={styles.helpLinkText}>{t("Need help? Call Kootha admin")}</Text>
                 </Pressable>
               </>
             ) : (
               <View style={styles.workSurface}>
                 <View style={styles.workHeader}>
                   <View style={styles.workHeaderCopy}>
-                    <Text style={styles.kicker}>TODAY&apos;S ASSIGNED WORK</Text>
-                    <Text style={styles.title}>{currentWork.business_name || "Advertisement work"}</Text>
-                    <Text style={styles.body}>{currentWork.city || "Town not set"}</Text>
+                    <Text style={styles.kicker}>{t("TODAY'S ASSIGNED WORK")}</Text>
+                    <Text style={styles.title}>{currentWork.business_name || t("Advertisement work")}</Text>
+                    <Text style={styles.body}>{currentWork.city || t("Town not set")}</Text>
                   </View>
-                  <Text style={styles.statusText}>{adWorkExecutionDayStatusLabels[currentStatus]}</Text>
+                  <Text style={styles.statusText}>{t(adWorkExecutionDayStatusLabels[currentStatus])}</Text>
                 </View>
 
                 <Pressable style={styles.changeCodeButton} onPress={handleChangeWorkCode}>
                   <MaterialCommunityIcons name="arrow-left" size={19} color="#65594f" />
-                  <Text style={styles.changeCodeText}>Use a different Work Code</Text>
+                  <Text style={styles.changeCodeText}>{t("Use a different Work Code")}</Text>
                 </Pressable>
 
                 <View style={styles.workSummary}>
                   <View style={styles.summaryItem}>
                     <MaterialCommunityIcons name="calendar-outline" size={22} color="#b83f12" />
-                    <View><Text style={styles.summaryLabel}>Date and time</Text><Text style={styles.summaryValue}>{[formatDate(currentWork.planned_date), formatTimeRange(currentWork.planned_start_time, currentWork.planned_end_time)].filter(Boolean).join(", ")}</Text></View>
+                    <View><Text style={styles.summaryLabel}>{t("Date and time")}</Text><Text style={styles.summaryValue}>{[formatDate(currentWork.planned_date), formatTimeRange(currentWork.planned_start_time, currentWork.planned_end_time)].filter(Boolean).join(", ")}</Text></View>
                   </View>
                   <View style={styles.summaryItem}>
                     <MaterialCommunityIcons name="map-marker-outline" size={22} color="#b83f12" />
-                    <View><Text style={styles.summaryLabel}>Areas to cover</Text><Text style={styles.summaryValue}>{currentWork.areas_to_cover || "Ask admin"}</Text></View>
+                    <View><Text style={styles.summaryLabel}>{t("Areas to cover")}</Text><Text style={styles.summaryValue}>{currentWork.areas_to_cover || t("Ask admin")}</Text></View>
                   </View>
                   <View style={styles.summaryItem}>
                     <MaterialCommunityIcons name="truck-outline" size={22} color="#b83f12" />
-                    <View><Text style={styles.summaryLabel}>Vehicle</Text><Text style={styles.summaryValue}>{currentWork.vehicle_number || "Ask admin"}</Text></View>
+                    <View><Text style={styles.summaryLabel}>{t("Vehicle")}</Text><Text style={styles.summaryValue}>{currentWork.vehicle_number || t("Ask admin")}</Text></View>
                   </View>
                 </View>
 
                 <View style={styles.messageBlock}>
-                  <Text style={styles.label}>Advertisement message</Text>
-                  <Text style={styles.messageText}>{currentWork.advertisement_details || "No message provided."}</Text>
+                  <Text style={styles.label}>{t("Advertisement message")}</Text>
+                  <Text style={styles.messageText}>{currentWork.advertisement_details || t("No message provided.")}</Text>
                   {currentWork.special_instructions ? <Text style={styles.instructionText}>{currentWork.special_instructions}</Text> : null}
                 </View>
 
@@ -1840,14 +1931,14 @@ export function App() {
                       onPress={() => setWorkPanel(item.id)}
                     >
                       <MaterialCommunityIcons name={item.icon} size={22} color={workPanel === item.id ? "#fffaf1" : "#65594f"} />
-                      <Text style={[styles.workTabText, workPanel === item.id && styles.workTabTextActive]}>{item.label}</Text>
+                      <Text style={[styles.workTabText, workPanel === item.id && styles.workTabTextActive]}>{t(item.label)}</Text>
                     </Pressable>
                   ))}
                 </View>
 
                 {workPanel === "work" ? (
                   <View style={styles.panelBody}>
-                    <Text style={styles.panelTitle}>Next work action</Text>
+                    <Text style={styles.panelTitle}>{t("Next work action")}</Text>
                     {canStartWork(currentStatus) ? (
                       <PrimaryButton label={locale === "te" ? "పని ప్రారంభించండి" : driverLabels.startWork} icon="play-circle-outline" disabled={isWorkLoading} onPress={() => void handleWorkAction("start")} />
                     ) : null}
@@ -1860,8 +1951,8 @@ export function App() {
                     {currentStatus === "completed" ? (
                       <View style={styles.completeBox}>
                         <MaterialCommunityIcons name="check-circle" size={34} color="#247243" />
-                        <Text style={styles.completeTitle}>Work completed</Text>
-                        <Text style={styles.body}>The Kootha admin can now review your updates and proof.</Text>
+                        <Text style={styles.completeTitle}>{t("Work completed")}</Text>
+                        <Text style={styles.body}>{t("The Kootha admin can now review your updates and proof.")}</Text>
                       </View>
                     ) : null}
 
@@ -1869,9 +1960,9 @@ export function App() {
                       <View style={styles.locationProofBox}>
                         <View style={styles.sectionHeadingIcon}>
                           <MaterialCommunityIcons name="crosshairs-gps" size={26} color="#b83f12" />
-                          <Text style={styles.sectionTitle}>{driverLabels.allowLocationProof}</Text>
+                          <Text style={styles.sectionTitle}>{t(driverLabels.allowLocationProof)}</Text>
                         </View>
-                        <Text style={styles.body}>{mobileLocationProofConsentText}</Text>
+                        <Text style={styles.body}>{t(mobileLocationProofConsentText)}</Text>
                         {currentWork.mobile_location_proof_note ? <Text style={styles.notice}>{currentWork.mobile_location_proof_note}</Text> : null}
                         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: locationUnderstanding }} style={styles.consentRow} onPress={() => setLocationUnderstanding((current) => !current)}>
                           <View style={[styles.checkbox, locationUnderstanding && styles.checkboxChecked]} />
@@ -1882,21 +1973,21 @@ export function App() {
                           <Text style={styles.consentText}>{locale === "te" ? "ఈ పని కోసం లొకేషన్ ఆధారాన్ని అనుమతిస్తున్నాను." : "I allow Location Proof for this work."}</Text>
                         </Pressable>
                         <View style={styles.locationStatusRow}>
-                          <Text style={styles.locationStatusText}>{getTrackingSessionStatusLabel(locationStatus)}</Text>
-                          <Text style={styles.locationStatusText}>{pendingOfflineCount > 0 ? `${pendingOfflineCount} waiting to sync` : "Synced"}</Text>
+                          <Text style={styles.locationStatusText}>{t(getTrackingSessionStatusLabel(locationStatus))}</Text>
+                          <Text style={styles.locationStatusText}>{pendingOfflineCount > 0 ? `${pendingOfflineCount} ${t("waiting to sync")}` : t("Synced")}</Text>
                         </View>
-                        <PrimaryButton label={driverLabels.startLocationProof} icon="crosshairs-gps" disabled={!canStartLocationProof || isLocationBusy} onPress={() => void handleStartLocationProof()} />
+                        <PrimaryButton label={t(driverLabels.startLocationProof)} icon="crosshairs-gps" disabled={!canStartLocationProof || isLocationBusy} onPress={() => void handleStartLocationProof()} />
                         {locationSessionId && locationStatus === "running" && currentStatus === "running" ? <SecondaryButton label={locale === "te" ? "ఇప్పుడే లొకేషన్ సేవ్ చేయండి" : "Save Location Now"} icon="map-marker-plus-outline" disabled={isLocationBusy || isLocationSyncing} onPress={() => void handleSaveLocationNow()} /> : null}
-                        {pendingOfflineCount > 0 ? <SecondaryButton label={isLocationSyncing ? driverLabels.syncingLocationProof : (locale === "te" ? "ఇప్పుడే సింక్ చేయండి" : "Sync Now")} icon="sync" disabled={!locationSessionId || isLocationSyncing} onPress={() => void handleSyncNow()} /> : null}
-                        {locationSessionId && locationStatus !== "stopped" ? <SecondaryButton label={driverLabels.stopLocationProof} icon="stop-circle-outline" disabled={isLocationBusy} onPress={() => void handleStopLocationProof("other")} /> : null}
-                        {locationMessage ? <Text style={styles.notice}>{locationMessage}</Text> : null}
+                        {pendingOfflineCount > 0 ? <SecondaryButton label={isLocationSyncing ? t(driverLabels.syncingLocationProof) : (locale === "te" ? "ఇప్పుడే సింక్ చేయండి" : "Sync Now")} icon="sync" disabled={!locationSessionId || isLocationSyncing} onPress={() => void handleSyncNow()} /> : null}
+                        {locationSessionId && locationStatus !== "stopped" ? <SecondaryButton label={t(driverLabels.stopLocationProof)} icon="stop-circle-outline" disabled={isLocationBusy} onPress={() => void handleStopLocationProof("other")} /> : null}
+                        {locationMessage ? <Text style={styles.notice}>{t(locationMessage)}</Text> : null}
                       </View>
                     ) : null}
 
                     {canEndWork(currentStatus) ? (
                       <View style={styles.finishBlock}>
-                        <Text style={styles.label}>Completion note</Text>
-                        <TextInput style={[styles.input, styles.textArea]} value={completionNote} maxLength={600} multiline onChangeText={setCompletionNote} placeholder="What was completed?" />
+                        <Text style={styles.label}>{t("Completion note")}</Text>
+                        <TextInput style={[styles.input, styles.textArea]} value={completionNote} maxLength={600} multiline onChangeText={setCompletionNote} placeholder={t("What was completed?")} />
                         <PrimaryButton label={locale === "te" ? "పని ముగించండి" : driverLabels.endWork} icon="check-circle-outline" disabled={isWorkLoading} onPress={() => void handleWorkAction("end")} />
                       </View>
                     ) : null}
@@ -1905,41 +1996,45 @@ export function App() {
 
                 {workPanel === "proof" ? (
                   <View style={styles.panelBody}>
-                    <Text style={styles.panelTitle}>Add work proof</Text>
-                    <Text style={styles.body}>Add a short note or one clear photo while work is running or on break.</Text>
-                    <Text style={styles.label}>Proof type</Text>
+                    <Text style={styles.panelTitle}>{t("Add work proof")}</Text>
+                    <Text style={styles.body}>{t("Add a short note or one clear photo while work is running or on break.")}</Text>
+                    <Text style={styles.label}>{t("Proof type")}</Text>
                     <View style={styles.optionGrid}>
                       {executionProofNoteTypeOptions.map((option) => (
-                        <OptionButton key={option} value={option} label={executionProofNoteTypeLabels[option]} selected={proofType === option} onSelect={(value: ExecutionProofNoteType) => setProofType(value)} />
+                        <OptionButton key={option} value={option} label={t(executionProofNoteTypeLabels[option])} selected={proofType === option} onSelect={(value: ExecutionProofNoteType) => setProofType(value)} />
                       ))}
                     </View>
-                    <Text style={styles.label}>{driverLabels.areaOrPlaceName}</Text>
-                    <TextInput style={styles.input} value={proofArea} maxLength={120} onChangeText={setProofArea} placeholder="Area or place" />
-                    <Text style={styles.label}>{driverLabels.addProofNote}</Text>
-                    <TextInput style={[styles.input, styles.textArea]} value={proofNote} maxLength={600} multiline onChangeText={setProofNote} placeholder="Write a simple proof note" />
-                    <SecondaryButton label={driverLabels.addProofNote} icon="text-box-plus-outline" disabled={isWorkLoading} onPress={() => void handleWorkAction("add_proof_note")} />
+                    <Text style={styles.label}>{t(driverLabels.areaOrPlaceName)}</Text>
+                    <TextInput style={styles.input} value={proofArea} maxLength={120} onChangeText={setProofArea} placeholder={t("Area or place")} />
+                    <Text style={styles.label}>{t(driverLabels.addProofNote)}</Text>
+                    <TextInput style={[styles.input, styles.textArea]} value={proofNote} maxLength={600} multiline onChangeText={setProofNote} placeholder={t("Write a simple proof note")} />
+                    <SecondaryButton label={t(driverLabels.addProofNote)} icon="text-box-plus-outline" disabled={isWorkLoading} onPress={() => void handleWorkAction("add_proof_note")} />
 
                     <View style={styles.proofUploadBox}>
                       <View style={styles.sectionHeadingIcon}>
                         <MaterialCommunityIcons name="camera-outline" size={27} color="#b83f12" />
-                        <Text style={styles.sectionTitle}>{driverLabels.uploadPhotoProof}</Text>
+                        <Text style={styles.sectionTitle}>{t(driverLabels.uploadPhotoProof)}</Text>
                       </View>
-                      <SecondaryButton label={proofPhoto ? "Change Photo" : "Choose Photo"} icon="camera-outline" disabled={isProofSubmitting} onPress={() => void handleChooseProofPhoto()} />
-                      {proofPhoto ? <View style={styles.photoPreviewBox}><Image source={{ uri: proofPhoto.uri }} style={styles.photoPreview} /><Text style={styles.body}>{proofPhoto.fileName || "Selected photo"}</Text></View> : null}
-                      <PrimaryButton label={isProofSubmitting ? "Sending..." : driverLabels.submitProof} icon="cloud-upload-outline" disabled={!canUploadPhotoProof(currentStatus) || isProofSubmitting || !proofPhoto} onPress={() => void handleSubmitPhotoProof()} />
+                      <SecondaryButton label={proofPhoto ? t("Change Photo") : t("Choose Photo")} icon="camera-outline" disabled={isProofSubmitting} onPress={() => void handleChooseProofPhoto()} />
+                      {proofPhoto ? <View style={styles.photoPreviewBox}><Image source={{ uri: proofPhoto.uri }} style={styles.photoPreview} /><Text style={styles.body}>{proofPhoto.fileName || t("Selected photo")}</Text></View> : null}
+                      <PrimaryButton label={isProofSubmitting ? t("Sending...") : t(driverLabels.submitProof)} icon="cloud-upload-outline" disabled={!canUploadPhotoProof(currentStatus) || isProofSubmitting || !proofPhoto} onPress={() => void handleSubmitPhotoProof()} />
                     </View>
-                    {workMessage ? <Text style={styles.notice}>{workMessage}</Text> : null}
+                    {workMessage ? <Text style={styles.notice}>{t(workMessage)}</Text> : null}
                   </View>
                 ) : null}
 
                 {workPanel === "help" ? (
                   <View style={styles.panelBody}>
-                    <Text style={styles.panelTitle}>Help with this work</Text>
-                    <Text style={styles.label}>{driverLabels.issueReported}</Text>
-                    <TextInput style={[styles.input, styles.textArea]} value={issueNote} maxLength={600} multiline onChangeText={setIssueNote} placeholder="Describe the problem in simple words" />
-                    <SecondaryButton label="Send issue to admin" icon="alert-circle-outline" disabled={isWorkLoading} onPress={() => void handleWorkAction("issue")} />
-                    <PrimaryButton label={driverLabels.callAdmin} icon="phone" onPress={() => void handleCallAdmin()} />
-                    {workMessage ? <Text style={styles.notice}>{workMessage}</Text> : null}
+                    <Text style={styles.panelTitle}>{t("Help with this work")}</Text>
+                    <Text style={styles.label}>{t(driverLabels.issueReported)}</Text>
+                    <TextInput style={[styles.input, styles.textArea]} value={issueNote} maxLength={600} multiline onChangeText={setIssueNote} placeholder={t("Describe the problem in simple words")} />
+                    <SecondaryButton label={t("Send issue to admin")} icon="alert-circle-outline" disabled={isWorkLoading} onPress={() => void handleWorkAction("issue")} />
+                    <PrimaryButton label={t(driverLabels.callAdmin)} icon="phone" onPress={() => void handleCallAdmin()} />
+                    <Text style={styles.label}>{t("Are you free for more work?")}</Text>
+                    <Text style={styles.body}>{t("This tells the Kootha team whether to call you for other work.")}</Text>
+                    <SecondaryButton label={t("I am free")} icon="check" disabled={isWorkLoading} onPress={() => void handleSetAvailability(true)} />
+                    <SecondaryButton label={t("I am not free")} icon="close" disabled={isWorkLoading} onPress={() => void handleSetAvailability(false)} />
+                    {workMessage ? <Text style={styles.notice}>{t(workMessage)}</Text> : null}
                   </View>
                 ) : null}
               </View>
@@ -1950,8 +2045,8 @@ export function App() {
             <View style={styles.introBlock}>
               <View style={styles.introIcon}><MaterialCommunityIcons name="account-plus-outline" size={32} color="#fffaf1" /></View>
               <View style={styles.introCopy}>
-                <Text style={styles.title}>{driverLabels.registerAsDriver}</Text>
-                <Text style={styles.body}>Share your details once. The Kootha team will call you after review.</Text>
+                <Text style={styles.title}>{t(driverLabels.registerAsDriver)}</Text>
+                <Text style={styles.body}>{t("Share your details once. The Kootha team will call you after review.")}</Text>
               </View>
             </View>
 
@@ -1960,49 +2055,49 @@ export function App() {
             </View>
 
             <View style={styles.registrationForm}>
-              <Text style={styles.formSectionTitle}>Your details</Text>
-              <Text style={styles.label}>Driver full name</Text>
-              <TextInput style={styles.input} value={form.driverName} maxLength={100} onChangeText={(value) => updateField("driverName", value)} placeholder="Enter driver name" />
-              <Text style={styles.label}>Mobile number</Text>
-              <TextInput style={styles.input} value={form.mobileNumber} maxLength={20} keyboardType="phone-pad" onChangeText={(value) => updateField("mobileNumber", value)} placeholder="Enter mobile number" />
-              <Text style={styles.label}>City or town</Text>
-              <TextInput style={styles.input} value={form.cityTown} maxLength={80} onChangeText={(value) => updateField("cityTown", value)} placeholder="Enter city or town" />
-              <Text style={styles.label}>Areas you can work in</Text>
-              <TextInput style={[styles.input, styles.textArea]} value={form.serviceAreas} maxLength={600} multiline onChangeText={(value) => updateField("serviceAreas", value)} placeholder="Towns, villages, or areas" />
+              <Text style={styles.formSectionTitle}>{t("Your details")}</Text>
+              <Text style={styles.label}>{t("Driver full name")}</Text>
+              <TextInput style={styles.input} value={form.driverName} maxLength={100} onChangeText={(value) => updateField("driverName", value)} placeholder={t("Enter driver name")} />
+              <Text style={styles.label}>{t("Mobile number")}</Text>
+              <TextInput style={styles.input} value={form.mobileNumber} maxLength={20} keyboardType="phone-pad" onChangeText={(value) => updateField("mobileNumber", value)} placeholder={t("Enter mobile number")} />
+              <Text style={styles.label}>{t("City or town")}</Text>
+              <TextInput style={styles.input} value={form.cityTown} maxLength={80} onChangeText={(value) => updateField("cityTown", value)} placeholder={t("Enter city or town")} />
+              <Text style={styles.label}>{t("Areas you can work in")}</Text>
+              <TextInput style={[styles.input, styles.textArea]} value={form.serviceAreas} maxLength={600} multiline onChangeText={(value) => updateField("serviceAreas", value)} placeholder={t("Towns, villages, or areas")} />
 
               <View style={styles.formDivider} />
-              <Text style={styles.formSectionTitle}>Vehicle details</Text>
-              <Text style={styles.label}>Vehicle ownership</Text>
+              <Text style={styles.formSectionTitle}>{t("Vehicle details")}</Text>
+              <Text style={styles.label}>{t("Vehicle ownership")}</Text>
               <View style={styles.optionGrid}>
-                {vehicleOwnershipOptions.map((option) => <OptionButton key={option} value={option} label={vehicleOwnershipLabels[option]} selected={form.vehicleOwnership === option} onSelect={(value: VehicleOwnership) => updateField("vehicleOwnership", value)} />)}
+                {vehicleOwnershipOptions.map((option) => <OptionButton key={option} value={option} label={t(vehicleOwnershipLabels[option])} selected={form.vehicleOwnership === option} onSelect={(value: VehicleOwnership) => updateField("vehicleOwnership", value)} />)}
               </View>
-              <Text style={styles.label}>Vehicle type</Text>
+              <Text style={styles.label}>{t("Vehicle type")}</Text>
               <View style={styles.optionGrid}>
-                {vehicleTypeOptions.map((option) => <OptionButton key={option} value={option} label={vehicleTypeLabels[option]} selected={form.vehicleType === option} onSelect={(value: VehicleType) => updateField("vehicleType", value)} />)}
+                {vehicleTypeOptions.map((option) => <OptionButton key={option} value={option} label={t(vehicleTypeLabels[option])} selected={form.vehicleType === option} onSelect={(value: VehicleType) => updateField("vehicleType", value)} />)}
               </View>
-              <Text style={styles.label}>Vehicle number</Text>
-              <TextInput style={styles.input} value={form.vehicleNumber} maxLength={40} autoCapitalize="characters" onChangeText={(value) => updateField("vehicleNumber", value)} placeholder="Vehicle number" />
-              <View style={styles.switchRow}><Text style={styles.labelInline}>Speaker system available</Text><Switch value={form.micSystemAvailable} onValueChange={(value) => updateField("micSystemAvailable", value)} /></View>
+              <Text style={styles.label}>{t("Vehicle number")}</Text>
+              <TextInput style={styles.input} value={form.vehicleNumber} maxLength={40} autoCapitalize="characters" onChangeText={(value) => updateField("vehicleNumber", value)} placeholder={t("Vehicle number")} />
+              <View style={styles.switchRow}><Text style={styles.labelInline}>{t("Speaker system available")}</Text><Switch value={form.micSystemAvailable} onValueChange={(value) => updateField("micSystemAvailable", value)} /></View>
 
-              <Text style={styles.label}>Vehicle GPS device</Text>
+              <Text style={styles.label}>{t("Vehicle GPS device")}</Text>
               <View style={styles.optionGrid}>
-                {yesNoNotSureOptions.map((option) => <OptionButton key={option} value={option} label={yesNoNotSureLabels[option]} selected={form.gpsDeviceAvailable === option} onSelect={(value: YesNoNotSure) => updateField("gpsDeviceAvailable", value)} />)}
+                {yesNoNotSureOptions.map((option) => <OptionButton key={option} value={option} label={t(yesNoNotSureLabels[option])} selected={form.gpsDeviceAvailable === option} onSelect={(value: YesNoNotSure) => updateField("gpsDeviceAvailable", value)} />)}
               </View>
-              <Text style={styles.label}>Preferred working cities or towns</Text>
-              <TextInput style={styles.input} value={form.preferredWorkingCities} maxLength={400} onChangeText={(value) => updateField("preferredWorkingCities", value)} placeholder="Cities or towns" />
-              <Text style={styles.label}>Additional note</Text>
-              <TextInput style={[styles.input, styles.textArea]} value={form.notes} maxLength={800} multiline onChangeText={(value) => updateField("notes", value)} placeholder="Any useful details for admin" />
+              <Text style={styles.label}>{t("Preferred working cities or towns")}</Text>
+              <TextInput style={styles.input} value={form.preferredWorkingCities} maxLength={400} onChangeText={(value) => updateField("preferredWorkingCities", value)} placeholder={t("Cities or towns")} />
+              <Text style={styles.label}>{t("Additional note")}</Text>
+              <TextInput style={[styles.input, styles.textArea]} value={form.notes} maxLength={800} multiline onChangeText={(value) => updateField("notes", value)} placeholder={t("Any useful details for admin")} />
 
               <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: form.consentToContact }} style={styles.consentRow} onPress={() => updateField("consentToContact", !form.consentToContact)}>
                 <View style={[styles.checkbox, form.consentToContact && styles.checkboxChecked]} />
-                <Text style={styles.consentText}>I agree that the Kootha team may contact me about driver work.</Text>
+                <Text style={styles.consentText}>{t("I agree that the Kootha team may contact me about driver work.")}</Text>
               </Pressable>
 
-              {errors.length > 0 ? <View style={styles.errorBox}>{errors.map((error) => <Text style={styles.errorText} key={error}>{error}</Text>)}</View> : null}
-              {statusMessage ? <Text style={styles.notice}>{statusMessage}</Text> : null}
+              {errors.length > 0 ? <View style={styles.errorBox}>{errors.map((error) => <Text style={styles.errorText} key={error}>{t(error)}</Text>)}</View> : null}
+              {statusMessage ? <Text style={styles.notice}>{t(statusMessage)}</Text> : null}
 
-              <PrimaryButton label={isSubmitting ? "Sending..." : driverLabels.submitDetails} icon="account-check-outline" disabled={isSubmitting} onPress={handleSubmit} />
-              <SecondaryButton label={driverLabels.callAdmin} icon="phone-outline" onPress={() => void handleCallAdmin()} />
+              <PrimaryButton label={isSubmitting ? t("Sending...") : t(driverLabels.submitDetails)} icon="account-check-outline" disabled={isSubmitting} onPress={handleSubmit} />
+              <SecondaryButton label={t(driverLabels.callAdmin)} icon="phone-outline" onPress={() => void handleCallAdmin()} />
             </View>
           </>
         )}

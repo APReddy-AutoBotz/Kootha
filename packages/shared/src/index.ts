@@ -15,3 +15,4 @@ export * from "./validation";
 export * from "./workflow";
 export * from "./operationsExport";
 export * from "./commercialSchedule";
+export * from "./workReport";

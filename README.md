@@ -4,7 +4,7 @@ Kootha is a field advertisement planning and proof platform. The repository curr
 
 ## Current Scope
 
-Current milestone status on this branch: M18 remains incomplete; M20A–M23, M24F, M25, the software-only M26 layer, and M27 governed export/audit work are completed; M28 commercial/schedule control is completed; M29 hosted release activation/recovery software is completed; M30 pilot hardening and verification is completed; original M24 physical selection and real M26 physical execution remain incomplete pending AP selection and real evidence. The hosted Kootha Supabase project (ap-south-1) is active and its migration history matches `supabase/migrations`. Nothing is deployed to Netlify yet, no APK has been tested on a phone, and no hardware, real vendor credential, or production ML action is included. See [the M30 readiness evidence](docs/production/m30-readiness-evidence.md) for what remains.
+Current milestone status on this branch: M18 remains incomplete; M20A–M23, M24F, M25, the software-only M26 layer, and M27 governed export/audit work are completed; M28 commercial/schedule control is completed; M29 hosted release activation/recovery software is completed; M30 pilot hardening and verification is completed; original M24 physical selection and real M26 physical execution remain incomplete pending AP selection and real evidence. M31 adds area coverage, customer records and the customer proof report. A test APK has passed most of the first phone test; the public launch settings are still to be entered, and no hardware, real vendor credential, or production ML action is included. See [the M30 readiness evidence](docs/production/m30-readiness-evidence.md) and [the M31 notes](docs/production/m31-product-completion.md) for what remains.
 
 - React + Vite public website at /.
 - Public enquiry form with server-side validation through a protected Netlify/Turnstile intake endpoint.
@@ -368,7 +368,7 @@ Admin final summary location proof works from /admin:
 6. Use Mark Ready for Closure or Close Ad Work to refresh the summary.
 7. Copy or print the final summary manually. M12 does not create public links or provider sends.
 
-Customer summary wording is limited to Phone Location Proof Status, Location Proof Required, Location Proof Active During Work, First Location Received, Last Location Received, Offline Location Sync, and Team Review Note. It does not expose latitude, longitude, accuracy, raw location points, tracking session ids, internal review notes, storage paths, route drawings, maps, distance billing, or public live tracking.
+Customer summary wording is limited to Phone Location Proof Status, Location Proof Required, Location Proof Active During Work, First Location Received, Last Location Received, Offline Location Sync, and Team Review Note. It does not expose latitude, longitude, accuracy, raw location points, tracking session ids, internal review notes, storage paths, route drawings, maps, distance billing, or public live tracking. The M31 customer report is separate from this text and can add areas visited and a rounded distance when an admin chooses it.
 
 Closure warnings include Phone Location Proof is not reviewed, No phone location updates were received, and Some location updates need follow-up. Closing with location warnings requires a Closure Reason. A customer-safe Phone Location Proof note can explain the customer wording, but it does not replace the Closure Reason.
 

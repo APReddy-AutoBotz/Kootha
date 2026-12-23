@@ -775,6 +775,45 @@ async function main() {
     }
   });
 
+  await step("Areas: set up a place, plan it for the job, and see it covered from the saved location", async () => {
+    const towns = await mustCall("Read towns", "anon", adminToken, "GET", "/rest/v1/cities?select=id,name&name=eq.Ongole");
+    const areaId = await rpc("Save area", "anon", adminToken, "admin_save_area_v1", {
+      p_area_id: null, p_town_id: towns[0].id, p_name: "Fake Area " + runId, p_center_lat: 15.5, p_center_lng: 80.05, p_radius_meters: 5000, p_active: true,
+    });
+    await rpc("Plan areas", "anon", adminToken, "admin_set_ad_work_areas_v1", { p_ad_work_id: adWorkId, p_area_ids: [areaId] });
+    const coverage = await rpc("Read coverage", "anon", adminToken, "admin_get_ad_work_coverage_v1", { p_ad_work_id: adWorkId });
+    expect(coverage?.areas?.length === 1 && coverage.days?.length >= 1, "Coverage did not list the planned area and days", JSON.stringify(coverage).slice(0, 800));
+    note("Area status: " + coverage.areas[0].status + "; usable locations: " + coverage.days.map((day) => day.activity.usablePointCount).join(", "));
+    for (const [who, token] of [["Anonymous", undefined], ["Signed-in non-admin", outsiderToken]]) {
+      const refused = await call("anon", token, "POST", "/rest/v1/rpc/admin_get_ad_work_coverage_v1", { p_ad_work_id: adWorkId });
+      expect(!refused.ok, who + " caller read the area coverage", refused.text);
+    }
+  });
+
+  await step("Customer report: make a link, open it without signing in, then turn it off", async () => {
+    const created = await rpc("Create report", "anon", adminToken, "admin_create_customer_report_v1", {
+      p_ad_work_id: adWorkId, p_include_location: true, p_team_note: "Fake thank you", p_valid_days: 30,
+      p_photos: [{ proofUploadId, caption: "Fake Market", imageBase64: tinyJpeg().toString("base64") }],
+    });
+    const token = created?.[0]?.report_token;
+    expect(/^[0-9a-f]{64}$/.test(token ?? ""), "The report link has no usable secret part");
+    const report = await rpc("Open report", "anon", undefined, "get_customer_report", { p_token: token });
+    expect(report?.photos?.length === 1, "The report has no photo", JSON.stringify(report).slice(0, 600));
+    const text = JSON.stringify(report);
+    expect(!text.includes(driverPhone) && !text.includes("Fake closure") && !text.includes(vehicleNumber), "The report shows driver, vehicle or internal details", text.slice(0, 1200));
+    // Only the second value is checked: seconds in a timestamp can look like the first.
+    expect(!/80\.05\d/.test(text), "The report shows the phone's coordinates", text.slice(0, 1200));
+    const photo = await rpc("Open report photo", "anon", undefined, "get_customer_report_photo", { p_token: token, p_photo_id: report.photos[0].id });
+    expect(photo === tinyJpeg().toString("base64"), "The report photo is not the copy that was saved");
+    const wrong = await rpc("Open a wrong link", "anon", undefined, "get_customer_report", { p_token: "0".repeat(64) });
+    expect(wrong === null, "A wrong link opened a report");
+    await expectRefused("Anonymous read of reports", "anon", undefined, "GET", "/rest/v1/reports?select=*&limit=1");
+    await expectRefused("Anonymous read of report photos", "anon", undefined, "GET", "/rest/v1/report_photos?select=*&limit=1");
+    await rpc("Turn the link off", "anon", adminToken, "admin_update_customer_report_v1", { p_report_id: created[0].report_id, p_action: "turn_off" });
+    const closedLink = await rpc("Open the turned-off link", "anon", undefined, "get_customer_report", { p_token: token });
+    expect(closedLink === null, "A turned-off link still opens the report");
+  });
+
   // ---------------------------------------------------- team-managed work
   // Work the team does itself: no driver app, no Work Code. The admin starts
   // and completes the day and adds the proof photo.

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./admin-workflow.css";
+import "./admin-m31.css";
 import type { FormEvent, ReactNode } from "react";
-import { BrainCircuit, CheckCircle2, ClipboardCheck, Cpu, FileClock, Globe2, Inbox, LayoutDashboard, LogOut, Megaphone, RefreshCw, Truck, UserRoundCheck, Users } from "lucide-react";
+import { BrainCircuit, CheckCircle2, ClipboardCheck, Cpu, FileClock, Globe2, Inbox, LayoutDashboard, LogOut, MapPin, Megaphone, Plus, RefreshCw, Truck, UserRoundCheck, Users } from "lucide-react";
 import {
   adWorkAssignmentStatusOptions,
   adWorkExecutionDayStatusOptions,
   adWorkStatusOptions,
   buildAssignmentReadiness,
   buildCampaignClosureReadiness,
+  buildWhatsAppShareUrl,
   buildExecutionReleaseReadiness,
   buildFinalSummaryLocationProofLines,
   businessLabels,
@@ -85,6 +87,12 @@ import { AlertsView, DeviceM22HealthPanel, TrackingHealthView } from "./admin-m2
 import { IntelligenceAdapterReadinessView } from "./admin-intelligence";
 import { OperationsAuditWorkbench, OperationsExportView } from "./admin-operations";
 import { CommercialScheduleWorkbench } from "./admin-commercial";
+import { PlannedAreasPicker, WorkCoveragePanel, WriteCustomerUpdate } from "./admin-coverage";
+import { CustomersView } from "./admin-customers";
+import { AddEnquiryForm } from "./admin-enquiry";
+import type { EnquiryPrefill } from "./admin-enquiry";
+import { TownsAreasView } from "./admin-places";
+import { CustomerReportPanel } from "./admin-report";
 import type {
   AdWorkAssignmentStatus,
   AdWorkExecutionDayStatus,
@@ -292,7 +300,7 @@ type AreaRecord = {
   active: boolean;
 };
 
-type AdminView = "enquiries" | "adWorks" | "driverApplications" | "drivers" | "vehicles" | "devices" | "trackingHealth" | "alerts" | "intelligence" | "commercial" | "operations" | "audit" | "dashboard";
+type AdminView = "enquiries" | "adWorks" | "customers" | "places" | "driverApplications" | "drivers" | "vehicles" | "devices" | "trackingHealth" | "alerts" | "intelligence" | "commercial" | "operations" | "audit" | "dashboard";
 type AdWorkWorkflowStep = "plan" | "assign" | "release" | "proof" | "close";
 
 type AdminFilters = {
@@ -4722,8 +4730,11 @@ function AdminFinalProofSummaryPanel({
       .replace(/>/g, "&gt;")
       .replace(/\"/g, "&quot;")
       .replace(/'/g, "&#039;");
-    printWindow.document.write("<html><head><title>Final Proof Summary</title></head><body><pre>" + escapedSummary + "</pre><script>window.print()</script></body></html>");
+    printWindow.document.write("<html><head><title>Final Proof Summary</title></head><body><pre style=\"white-space:pre-wrap\">" + escapedSummary + "</pre></body></html>");
     printWindow.document.close();
+    // Printing is started from here because the site's security policy does not allow a script inside the new window.
+    printWindow.focus();
+    printWindow.print();
   }
 
   return (
@@ -4948,6 +4959,21 @@ function AdminFinalProofSummaryPanel({
         </button>
         <span className="status-pill">{getCustomerUpdateSharingStatusLabel(summary?.shared_status ?? adWork.final_summary_shared_status)}</span>
       </div>
+
+      <CustomerReportPanel
+        key={adWork.id}
+        connection={{ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken }}
+        adWorkId={adWork.id}
+        businessName={adWork.business_name || adWork.title}
+        customerPhone={adWork.customer_phone}
+        closed={adWork.closure_status === "closed" || adWork.closure_status === "closed_with_issues"}
+        canIncludeLocation={locationProofStatus === "reviewed_by_team"}
+        photos={approvedProofRecords.map((proof) => ({
+          id: proof.id,
+          caption: proof.area_place_name || "Work photo",
+          loadUrl: () => fetchProofPhotoSignedUrl(config, session, proof.file_bucket, proof.file_path)
+        }))}
+      />
     </section>
   );
 }
@@ -5178,6 +5204,12 @@ function AdminProofReviewPanel({
 
         <div className="proof-review-column">
           <h4>{businessLabels.admin.customerUpdate}</h4>
+          <WriteCustomerUpdate
+            key={adWork.id}
+            connection={{ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken }}
+            adWorkId={adWork.id}
+            onSaved={async () => { await loadProofReviewData(); setMessage("Message added. Send it, then mark it as shared."); }}
+          />
           <div className="customer-update-list">
             {customerUpdates.length === 0 ? (
               <p className="quiet-note">No customer update records yet.</p>
@@ -5212,6 +5244,7 @@ function AdminProofReviewPanel({
                   <button className="secondary-button" type="button" onClick={() => void handleCopyMessage(update)}>
                     {businessLabels.admin.copyMessage}
                   </button>
+                  <a className="secondary-button" href={buildWhatsAppShareUrl(adWork.customer_phone, update.message)} target="_blank" rel="noreferrer">Open in WhatsApp</a>
                 </div>
 
                 <label>
@@ -6402,6 +6435,8 @@ function AdminShell({
     { id: "dashboard", label: "Today", icon: LayoutDashboard },
     { id: "enquiries", label: businessLabels.admin.enquiries, icon: Inbox },
     { id: "adWorks", label: businessLabels.admin.adWorks, icon: Megaphone },
+    { id: "customers", label: "Customers", icon: Users },
+    { id: "places", label: "Towns & Areas", icon: MapPin },
     { id: "driverApplications", label: "Requests", icon: UserRoundCheck },
     { id: "drivers", label: businessLabels.admin.drivers, icon: Users },
     { id: "vehicles", label: businessLabels.admin.vehicles, icon: Truck },
@@ -6575,8 +6610,7 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
   const [isCreatingAdWork, setIsCreatingAdWork] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [saveMessage, setSaveMessage] = useState("");
-
-
+  const [newEnquiry, setNewEnquiry] = useState<EnquiryPrefill | null>(null);
 
   useEffect(() => {
     const update = (event: Event) => setSession((event as CustomEvent<AuthSession>).detail);
@@ -6919,6 +6953,8 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
     );
   }
 
+  const connection = { url: config.url, anonKey: config.anonKey, accessToken: session.accessToken };
+
   return (
     <AdminShell
       productName={productName}
@@ -6929,6 +6965,7 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
         setActiveView(view);
         if (view === "adWorks") setIsAdWorkListVisible(true);
         setSaveMessage("");
+        setNewEnquiry(null);
       }}
     >
       <section className="work-surface admin-surface" aria-labelledby="admin-title">
@@ -6939,6 +6976,8 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
               {activeView === "dashboard" && businessLabels.admin.dashboard}
               {activeView === "enquiries" && businessLabels.admin.enquiries}
               {activeView === "adWorks" && businessLabels.admin.adWorks}
+              {activeView === "customers" && "Customers"}
+              {activeView === "places" && "Towns and areas"}
               {activeView === "driverApplications" && businessLabels.admin.driverApplications}
               {activeView === "drivers" && businessLabels.admin.drivers}
               {activeView === "vehicles" && businessLabels.admin.vehicles}
@@ -6948,12 +6987,14 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
               {activeView === "intelligence" && "Intelligence and Adapter Readiness"}
               {activeView === "commercial" && "Commercial and schedule operations"}
               {activeView === "operations" && "Operations and governed exports"}
-              {activeView === "audit" && "Activity history"}
+              {activeView === "audit" && "Activity"}
             </h1>
             <p>
               {activeView === "dashboard" && "See what needs attention and open the next action."}
               {activeView === "enquiries" && "View enquiries, follow up with customers, and create planned ad work."}
               {activeView === "adWorks" && "Plan advertisement work, schedules, areas, proof needed, and customer updates."}
+              {activeView === "customers" && "Find a customer, see their past work, and start new work for them."}
+              {activeView === "places" && "Set up the towns you work in and the places customers ask for."}
               {activeView === "driverApplications" && "Review driver registrations, approve records, and handle duplicate submissions."}
               {activeView === "drivers" && "Manage approved drivers and onboarding status."}
               {activeView === "vehicles" && "Manage vehicle approval, Speaker equipment details, and Vehicle GPS Device readiness."}
@@ -7002,6 +7043,36 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
         />}
         {activeView === "operations" && <OperationsExportView connection={{ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken }} />}
         {activeView === "audit" && <AuditView config={config} session={session} />}
+        {activeView === "places" && <TownsAreasView connection={connection} onChanged={() => void loadData()} />}
+        {activeView === "customers" && <CustomersView
+          connection={connection}
+          onOpenWork={(adWorkId) => {
+            const work = adWorks.find((item) => item.id === adWorkId);
+            setSelectedAdWorkId(adWorkId);
+            if (work) setActiveAdWorkStep(getStepForAction(getAdWorkNextAction(work, adWorkDays.filter((day) => day.ad_work_id === adWorkId)).action));
+            setIsAdWorkListVisible(false);
+            setActiveView("adWorks");
+          }}
+          onNewEnquiry={(prefill) => { setNewEnquiry(prefill); setActiveView("enquiries"); }}
+        />}
+
+        {activeView === "enquiries" && (newEnquiry ? (
+          <AddEnquiryForm
+            connection={connection}
+            towns={cities.map((city) => city.name)}
+            prefill={newEnquiry}
+            onCancel={() => setNewEnquiry(null)}
+            onSaved={async (enquiryId) => {
+              await loadData();
+              setFilters(emptyFilters);
+              setSelectedEnquiryId(enquiryId);
+              setNewEnquiry(null);
+              setSaveMessage("Enquiry added. Create Ad Work when the details are agreed.");
+            }}
+          />
+        ) : (
+          <div className="admin-action-row"><button className="primary-button" type="button" onClick={() => { setSaveMessage(""); setNewEnquiry({}); }}><Plus size={18} aria-hidden="true" /> Add enquiry</button></div>
+        ))}
 
         {activeView === "enquiries" && (
           <div className="admin-lead-layout">
@@ -7548,6 +7619,8 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
                     </label>
                   </section>
 
+                  <PlannedAreasPicker connection={connection} adWorkId={selectedAdWork.id} townName={adWorkDraft.cityTown} areas={areas} towns={cities} />
+
                   <details className="more-details-block">
                     <summary>Day-wise schedule</summary>
                     <section className="form-section" aria-labelledby="day-wise-title">
@@ -7624,6 +7697,7 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
                           {selectedAdWork.mobile_location_proof_required && <AdminMobileLocationProofPanel config={config} session={session} adWork={selectedAdWork} dayDrafts={dayDrafts} onUpdated={loadData} />}
                         </>
                       )}
+                      <WorkCoveragePanel connection={connection} adWorkId={selectedAdWork.id} businessName={selectedAdWork.business_name || selectedAdWork.title} customerPhone={selectedAdWork.customer_phone} />
                     </div>
                   )}
 
