@@ -106,6 +106,16 @@ describe("the bridge", () => {
     expect(readFileSync(path.join(folder, "data", imei + ".jsonl"), "utf8")).toBe("");
   });
 
+  it("does not lose a reading saved after a power cut left half a line", () => {
+    start().stop();
+    const file = path.join(folder, "data", imei + ".jsonl");
+    writeFileSync(file, '{"at":17665');
+    const bridge = start();
+    expect(bridge.receive(reading())).toBe("saved");
+    bridge.stop();
+    expect(start().waiting(imei)).toBe(1);
+  });
+
   it("drops one bad reading instead of holding up the good ones", async () => {
     const bridge = start();
     for (let index = 0; index < 3; index += 1) bridge.receive(reading(noon + index * 1000));

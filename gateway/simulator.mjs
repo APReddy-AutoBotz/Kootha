@@ -3,7 +3,7 @@
 //
 //   node simulator.mjs <server> <port> <imei> [minutes]
 //
-// It drives a loop near Ongole bus stand. Use an IMEI that is registered for a
+// It drives a loop in the middle of Ongole. Use an IMEI that is registered for a
 // test vehicle, never one of a real van that is working.
 
 import { connect } from "node:net";
@@ -79,8 +79,8 @@ export async function openDevice(host, port, imei) {
   };
 }
 
-// Not surveyed street by street: a plausible loop for looking at the map.
-const LOOP = [[15.5057, 80.0499], [15.5072, 80.0487], [15.5091, 80.0471], [15.5104, 80.0486], [15.5099, 80.0512], [15.5083, 80.0531], [15.5064, 80.0527], [15.5052, 80.0515]];
+// Trunk Road and Bandlamitta circle road in Ongole, roughly.
+const LOOP = [[15.50593, 80.04997], [15.5071, 80.04949], [15.50817, 80.04895], [15.50856, 80.048], [15.5089, 80.0473], [15.50762, 80.04712], [15.50622, 80.04698], [15.5064, 80.04836]];
 
 /** Where the van is after so many metres along the loop. */
 export function alongLoop(metres) {

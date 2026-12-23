@@ -64,6 +64,45 @@ $$;
 revoke all on function public.server_issue_gps_device_key_v1(uuid, text, text, uuid) from public, anon, authenticated;
 grant execute on function public.server_issue_gps_device_key_v1(uuid, text, text, uuid) to service_role;
 
+-- The last place of one day that can be believed, from the phone or from the
+-- device. It leaves out the same readings as the route (m31_day_usable_points):
+-- very rough ones, and a jump faster than 45 metres a second.
+create or replace function public.m32_last_usable_point(p_day_id uuid, p_family text)
+returns table(recorded_at timestamptz, lat double precision, lng double precision, speed numeric, heading numeric)
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, public
+as $$
+#variable_conflict use_column
+declare
+  v_good record;
+  v_row record;
+  v_moved double precision;
+  v_found boolean := false;
+begin
+  for v_row in
+    select p.recorded_at as at, p.lat::double precision as point_lat, p.lng::double precision as point_lng, p.speed as point_speed, p.heading as point_heading
+    from public.location_points p
+    where p.ad_work_day_id = p_day_id and not p.synthetic and coalesce(p.accuracy_meters, 0) <= 100
+      and (case when p.source in ('device', 'physical_device') then 'device' else 'phone' end) = p_family
+    order by p.recorded_at, p.id
+  loop
+    if v_found then
+      v_moved := public.m31_distance_meters(v_good.point_lat, v_good.point_lng, v_row.point_lat, v_row.point_lng);
+      continue when v_moved > 100 and v_moved > 45 * greatest(1, extract(epoch from v_row.at - v_good.at));
+    end if;
+    v_good := v_row;
+    v_found := true;
+  end loop;
+  if v_found then
+    recorded_at := v_good.at; lat := v_good.point_lat; lng := v_good.point_lng; speed := v_good.point_speed; heading := v_good.point_heading;
+    return next;
+  end if;
+end;
+$$;
+revoke all on function public.m32_last_usable_point(uuid, text) from public, anon, authenticated;
+
 -- Every job that is running or on a break, with where its van was last seen and
 -- the way it went today. Locations exist only for running work, so a van that is
 -- not working never appears here. Admins only; nothing here is for customers.
@@ -81,8 +120,8 @@ declare
   v_count integer;
   v_family text;
   v_last record;
-  v_phone_at timestamptz;
-  v_device_at timestamptz;
+  v_phone record;
+  v_device record;
   v_areas jsonb;
   v_vans jsonb := '[]'::jsonb;
 begin
@@ -113,23 +152,15 @@ begin
     ) kept
     where (kept.position - 1) % greatest(1, ceil(v_count / 400.0)::integer) = 0 or kept.position = v_count;
 
-    select max(p.recorded_at) filter (where p.source not in ('device', 'physical_device')),
-      max(p.recorded_at) filter (where p.source in ('device', 'physical_device'))
-    into v_phone_at, v_device_at
-    from public.location_points p
-    where p.ad_work_day_id = v_day.day_id and not p.synthetic and coalesce(p.accuracy_meters, 0) <= 100;
+    select * into v_phone from public.m32_last_usable_point(v_day.day_id, 'phone');
+    select * into v_device from public.m32_last_usable_point(v_day.day_id, 'device');
 
     -- The route uses whichever of phone and device reported more. If that one
     -- has gone quiet and the other has not, the van is where the other says.
-    if v_family = 'device' and v_phone_at > v_device_at + c_other_is_newer then v_family := 'phone';
-    elsif v_family = 'phone' and v_device_at > v_phone_at + c_other_is_newer then v_family := 'device';
+    if v_family = 'device' and v_phone.recorded_at > v_device.recorded_at + c_other_is_newer then v_family := 'phone';
+    elsif v_family = 'phone' and v_device.recorded_at > v_phone.recorded_at + c_other_is_newer then v_family := 'device';
     end if;
-
-    select p.recorded_at, p.lat, p.lng, p.speed, p.heading into v_last
-    from public.location_points p
-    where p.ad_work_day_id = v_day.day_id and not p.synthetic and coalesce(p.accuracy_meters, 0) <= 100
-      and (case when p.source in ('device', 'physical_device') then 'device' else 'phone' end) = v_family
-    order by p.recorded_at desc, p.id desc limit 1;
+    if v_family = 'phone' then v_last := v_phone; else v_last := v_device; end if;
 
     select coalesce(jsonb_agg(jsonb_build_object('name', a.name, 'lat', a.center_lat, 'lng', a.center_lng,
       'radiusMeters', coalesce(a.radius_meters, 500)) order by a.name), '[]'::jsonb)
@@ -146,8 +177,8 @@ begin
       'startedAt', v_day.execution_started_at,
       'driverName', v_day.driver_name,
       'vehicleNumber', v_day.vehicle_number,
-      'phoneSeenAt', v_phone_at,
-      'deviceSeenAt', v_device_at,
+      'phoneSeenAt', v_phone.recorded_at,
+      'deviceSeenAt', v_device.recorded_at,
       'last', case when v_last.recorded_at is null then null else jsonb_build_object(
         'at', v_last.recorded_at, 'lat', v_last.lat, 'lng', v_last.lng, 'source', v_family,
         -- Phones report metres a second; device speed is already stored in km an hour.

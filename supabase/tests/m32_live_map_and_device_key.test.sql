@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(21);
 
 insert into public.user_profiles (auth_user_id, display_name, role) values ('32000000-0000-4000-8000-000000000001', 'Fake Map Admin', 'admin');
 insert into public.drivers (id, name, phone, approval_status, onboarding_status) values ('32000000-0000-4000-8000-000000000002', 'Fake Map Driver', '9000032001', 'approved', 'approved');
@@ -53,6 +53,9 @@ select is(jsonb_array_length(pg_temp.van() -> 'path'), 20, 'with the way it went
 insert into public.location_points (tracking_session_id, ad_work_id, ad_work_day_id, source, recorded_at, lat, lng, accuracy_meters)
 values ('32000000-0000-4000-8000-000000000008', '32000000-0000-4000-8000-000000000005', '32000000-0000-4000-8000-000000000007', 'phone', now(), 15.99, 80.05, 900);
 select is((pg_temp.van() -> 'last' ->> 'lat')::numeric, 15.52, 'A very rough place does not move the van');
+insert into public.location_points (tracking_session_id, ad_work_id, ad_work_day_id, source, recorded_at, lat, lng, accuracy_meters)
+values ('32000000-0000-4000-8000-000000000008', '32000000-0000-4000-8000-000000000005', '32000000-0000-4000-8000-000000000007', 'phone', now() - interval '9 minutes 50 seconds', 15.90, 80.05, 10);
+select is((pg_temp.van() -> 'last' ->> 'lat')::numeric, 15.52, 'and neither does an impossible jump');
 insert into public.location_points (tracking_session_id, ad_work_id, ad_work_day_id, source, recorded_at, lat, lng, speed, heading)
 values ('32000000-0000-4000-8000-000000000008', '32000000-0000-4000-8000-000000000005', '32000000-0000-4000-8000-000000000007', 'device', now(), 15.53, 80.06, 22, 90);
 select is((pg_temp.van() -> 'last' ->> 'source') || ' ' || (pg_temp.van() -> 'last' ->> 'speedKmh'), 'device 22', 'When the phone goes quiet the GPS device takes over');

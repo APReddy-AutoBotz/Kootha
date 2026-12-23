@@ -100,9 +100,10 @@ export function createBridge({ url, devicesFile, dataDir, sendEverySeconds = 20,
     state = { waiting: [], recent: new Set(), waitUntil: 0, failures: 0, batch: batchSize, idle: false, lastSentAt: 0, busy: false };
     if (existsSync(queueFile(imei))) {
       for (const line of readFileSync(queueFile(imei), "utf8").split("\n")) {
-        // A power cut can leave half a line at the end.
-        try { if (line) state.waiting.push(JSON.parse(line)); } catch { /* skip it */ }
+        try { if (line) state.waiting.push(JSON.parse(line)); } catch { /* half a line, left by a power cut */ }
       }
+      // Write the file clean, so the next reading does not land on that half line.
+      saveQueue(imei, state);
     }
     for (const item of state.waiting) state.recent.add(item.event.clientEventId);
     states.set(imei, state);
