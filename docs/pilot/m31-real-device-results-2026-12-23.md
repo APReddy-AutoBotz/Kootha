@@ -39,7 +39,7 @@ Not repeated from the 14 November run: refusing the location question, five minu
 
 ## Found and fixed
 
-1. After reporting a problem the driver was stuck. Migration `20261223123000_m31_continue_after_driver_issue.sql` lets them continue or end the work. Completed work cannot be reopened, and work that never started cannot be ended.
+1. After reporting a problem the driver was stuck. Migration `20261223123000_m31_continue_after_driver_issue.sql` lets them continue or end the work. Completed work cannot be reopened, and work that never started cannot be ended. `20261223124500_m31_resume_after_issue_history_time.sql` keeps the waiting time out of the running time.
 2. The phone's Back button closed open work without asking.
 3. The Work tab never showed its messages, so End Work without a note, or any button without internet, looked dead.
 4. Failures were shown in green. Only known good news is green now.

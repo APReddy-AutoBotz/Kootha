@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(15);
+select plan(16);
 
 insert into public.drivers (id, name, phone, approval_status, onboarding_status)
 values ('31b00000-0000-4000-8000-000000000001', 'Fake Issue Driver', '9000031201', 'approved', 'approved');
@@ -54,6 +54,30 @@ select is((select execution_overall_status from public.ad_works where id = '31b0
 select pg_temp.act('issue', 'Fake late problem');
 select throws_ok($$select pg_temp.act('resume')$$, '22000', 'This work is already completed', 'Completed work cannot be reopened by the driver');
 select throws_ok($$select pg_temp.act('end', 'Fake again')$$, '22000', 'This work is already completed', 'and cannot be ended twice');
+
+-- The wait between a problem and going on is not counted as running
+insert into public.ad_works (
+  id, title, start_date, end_date, number_of_days, status, planning_status, assignment_status,
+  execution_release_status, execution_overall_status, closure_status, execution_mode, driver_required, vehicle_required,
+  work_access_code_hash, work_access_code_hint, work_access_code_created_at
+) values (
+  '31b00000-0000-4000-8000-000000000102', 'Fake waiting job', public.m30_business_date(), public.m30_business_date(), 1,
+  'scheduled', 'planned', 'ready_for_execution', 'released_to_driver', 'not_started', 'not_ready', 'driver_app', true, true,
+  public.m6_hash_work_code('FAKE3ISSUE'), 'SSUE', clock_timestamp()
+);
+insert into public.ad_work_assignments (id, ad_work_id, driver_id, vehicle_id, status)
+values ('31b00000-0000-4000-8000-000000000202', '31b00000-0000-4000-8000-000000000102', '31b00000-0000-4000-8000-000000000001', '31b00000-0000-4000-8000-000000000002', 'ready_for_execution');
+insert into public.ad_work_days (id, ad_work_id, work_date, status, planning_status, execution_status, driver_id, vehicle_id, created_at)
+values ('31b00000-0000-4000-8000-000000000302', '31b00000-0000-4000-8000-000000000102', public.m30_business_date(), 'scheduled', 'planned', 'ready',
+  '31b00000-0000-4000-8000-000000000001', '31b00000-0000-4000-8000-000000000002', now() - interval '4 hours');
+update public.ad_work_days set execution_status = 'running', execution_started_at = now() - interval '3 hours', execution_updated_at = now() - interval '3 hours'
+where id = '31b00000-0000-4000-8000-000000000302';
+update public.ad_work_days set execution_status = 'issue_reported', issue_note = 'Fake wait', execution_updated_at = now() - interval '2 hours'
+where id = '31b00000-0000-4000-8000-000000000302';
+select execution_status from public.driver_update_work_day('9000031201', 'FAKE3ISSUE', '31b00000-0000-4000-8000-000000000302', 'resume', null);
+select is(
+  (select effective_from from public.m21_execution_history where ad_work_day_id = '31b00000-0000-4000-8000-000000000302' and effective_until is null),
+  now(), 'History starts running again when the driver goes on, not when the problem was reported');
 
 select * from finish();
 rollback;
