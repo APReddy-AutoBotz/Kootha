@@ -7,8 +7,8 @@ Second phone run, after M31. It follows [the real device test sheet](m30-real-de
 | Item | Value |
 | --- | --- |
 | Phone | OnePlus CPH2447, Android 16, over USB |
-| Build | Local release APK (arm64), debug-signed. First build `cdcb32f`, second build `296cd92` |
-| Database | Hosted Kootha project, 90 migrations |
+| Build | Local release APK (arm64), debug-signed. First build `cdcb32f`, second build `296cd92`, third build with the fix for reported problems |
+| Database | Hosted Kootha project, 90 migrations at the start and 92 for the last two rows |
 | Driven by | Claude through Android Studio's device view, with AP choosing the photo, allowing location and switching Airplane mode |
 
 ## Results
@@ -32,8 +32,8 @@ Second phone run, after M31. It follows [the real device test sheet](m30-real-de
 | End Work without a note | Fail, then pass | First build showed nothing. Second build says what is missing. |
 | Airplane mode | Pass | Take a Break says there is no internet. Indoors the phone found no location for a few minutes and the app said so. One location was recorded offline, sent 37 seconds later, once, marked as offline. |
 | Photo proof | Pass | Stored in the private bucket, "Proof sent" stays on screen. |
-| Report a problem | Fail | Saved, but AP could then neither continue nor end the work. Fixed, needs a retest. |
-| End Work with a note | Not reached | Blocked by the row above. |
+| Report a problem, then continue | Fail, then pass | Saved, but on the second build AP could then neither continue nor end the work. On the third build he continued it. The problem note was kept, and the history shows the wait apart from the running time. |
+| End Work with a note | Pass | Third build, straight after continuing. Day and job Completed. |
 
 Not repeated from the 14 November run: refusing the location question, five minutes with the screen locked, turning off a Work Code.
 
@@ -52,7 +52,6 @@ The app was first thought to have crashed. Android's exit record shows it had no
 
 ## Still to do
 
-- Retest "Report a problem", continue, and End Work with a note on a build with fix 1.
 - A longer outdoor run on a moving vehicle.
 - Consider starting location again by itself after a break. Today the driver is asked to do it.
 - Consider taking a photo from inside the app. Today the driver picks one from the gallery.
