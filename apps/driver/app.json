@@ -2,7 +2,7 @@
     "expo":  {
                  "name":  "Kootha Driver",
                  "slug":  "kootha-driver",
-                 "version":  "1.0.0",
+                 "version":  "1.1.0",
                  "orientation":  "portrait",
                  "platforms":  [
                                    "android"
@@ -22,7 +22,11 @@
                                                      "android.permission.ACCESS_FINE_LOCATION",
                                                      "android.permission.CAMERA"
                                                  ],
-                                 "versionCode":  1
+                                 "blockedPermissions":  [
+                                                     "android.permission.SYSTEM_ALERT_WINDOW"
+                                                 ],
+                                 "allowBackup":  false,
+                                 "versionCode":  2
                              },
                  "extra":  {
                                "productName":  "Kootha"
