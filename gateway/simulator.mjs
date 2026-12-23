@@ -107,7 +107,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error("Use: node simulator.mjs <server> <port> <15-digit imei> [minutes]");
     process.exit(2);
   }
-  const device = await openDevice(host, Number(port), imei);
+  // Like a real device, keep trying until the server is there.
+  let device;
+  for (let attempt = 1; !device; attempt += 1) {
+    try { device = await openDevice(host, Number(port), imei); } catch (error) {
+      if (attempt === 20) { console.error(error.message); process.exit(1); }
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
   const every = 10;
   const speedKmh = 18;
   for (let seconds = 0; seconds <= Number(minutes) * 60; seconds += every) {

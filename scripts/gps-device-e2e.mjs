@@ -246,6 +246,9 @@ try {
     await page.getByText("Moving, 36 km/h").first().waitFor();
     await page.waitForTimeout(2500);
     await page.screenshot({ path: path.join(outDir, "live-map-laptop.png") });
+    const pictures = await page.evaluate(() => { const all = [...document.querySelectorAll("img.leaflet-tile")]; return { all: all.length, loaded: all.filter((image) => image.complete && image.naturalWidth > 0).length }; });
+    must(pictures.all > 0, "No map pictures were asked for");
+    console.log("     map pictures loaded: " + pictures.loaded + " of " + pictures.all);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(1500);
     must(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, "The map page is wider than a phone");
