@@ -10,7 +10,7 @@ const hasTelugu = (text: string) => /[\u0C00-\u0C7F]/.test(text);
 
 describe("driver app in Telugu", () => {
   it("has Telugu for every fixed phrase the app shows through t()", () => {
-    const phrases = [...app.matchAll(/\bt\("((?:[^"\\]|\\.)+)"\)/g)].map((match) => match[1].replace(/\\"/g, '"'));
+    const phrases = [...app.matchAll(/\b(?:t|translateDriverText)\("((?:[^"\\]|\\.)+)"(?:, locale)?\)/g)].map((match) => match[1].replace(/\\"/g, '"'));
     expect(phrases.length).toBeGreaterThan(50);
     expect(phrases.filter((phrase) => !hasTelugu(translateDriverText(phrase, "te")))).toEqual([]);
   });
@@ -55,5 +55,10 @@ describe("driver app in Telugu", () => {
   it("shows work messages on every work tab", () => {
     const workTab = app.slice(app.indexOf('workPanel === "work" ? ('), app.indexOf('workPanel === "proof" ? ('));
     expect(workTab.match(/<DriverMessage message=\{workMessage\}/g)).toHaveLength(2);
+  });
+
+  it("asks before the Back button closes open work", () => {
+    expect(app).toContain('BackHandler.addEventListener("hardwareBackPress"');
+    expect(app).toContain('translateDriverText("Close the app?", locale)');
   });
 });

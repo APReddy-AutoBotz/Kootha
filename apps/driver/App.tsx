@@ -45,6 +45,8 @@ import type {
   YesNoNotSure
 } from "@kootha/shared";
 import {
+  Alert,
+  BackHandler,
   Image,
   Linking,
   Pressable,
@@ -929,6 +931,41 @@ export function App() {
 
     return () => clearInterval(timer);
   }, [locationSessionId, locationStatus, currentStatus, mobileNumber, workCode, currentWork?.ad_work_day_id]);
+
+  // The phone's Back button used to leave the app at once and lose the open work.
+  const isWorkOpen = Boolean(currentWork);
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (screen === "register") {
+        setScreen("work");
+        return true;
+      }
+      if (!isWorkOpen) return false;
+      if (workPanel !== "work") {
+        setWorkPanel("work");
+        setWorkMessage("");
+        return true;
+      }
+      Alert.alert(
+        translateDriverText("Close the app?", locale),
+        translateDriverText("Location is not saved while the app is closed. You will need the Work Code to open this work again.", locale),
+        [
+          { text: translateDriverText("Stay here", locale), style: "cancel" },
+          { text: translateDriverText("Close", locale), style: "destructive", onPress: () => BackHandler.exitApp() }
+        ]
+      );
+      return true;
+    });
+    return () => subscription.remove();
+  }, [screen, isWorkOpen, workPanel, locale]);
+
+  // Problems under the last button can sit below the visible screen, so bring them into view.
+  const problemIsAtTheBottom = isDriverProblemMessage(workMessage) && (!currentWork || workPanel !== "work" || workMessageAction === "end");
+  useEffect(() => {
+    if (!workMessage || !problemIsAtTheBottom) return undefined;
+    const timer = setTimeout(() => screenScroll.current?.scrollToEnd({ animated: true }), 100);
+    return () => clearTimeout(timer);
+  }, [workMessage, problemIsAtTheBottom]);
 
   function updateField<K extends keyof DriverApplicationInput>(field: K, value: DriverApplicationInput[K]) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -2013,7 +2050,7 @@ export function App() {
                 {workPanel === "proof" ? (
                   <View style={styles.panelBody}>
                     <Text style={styles.panelTitle}>{t("Add work proof")}</Text>
-                    <Text style={styles.body}>{t("Add a short note or one clear photo while work is running or on break.")}</Text>
+                    <Text style={styles.body}>{t("Write the area and a short note. You can also add one clear photo.")}</Text>
                     <Text style={styles.label}>{t("Proof type")}</Text>
                     <View style={styles.optionGrid}>
                       {executionProofNoteTypeOptions.map((option) => (
