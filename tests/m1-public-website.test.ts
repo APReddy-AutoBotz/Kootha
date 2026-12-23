@@ -43,10 +43,9 @@ describe("M1 public website", () => {
     expect(existsSync(path.resolve("apps/web/public/assets/kootha-logo-tagline.svg"))).toBe(true);
     expect(existsSync(path.resolve("apps/web/public/assets/kootha-logo-bird-approved.png"))).toBe(true);
     expect(webAppSource).toContain("Your message. Everywhere.");
-    expect(existsSync(path.resolve("apps/web/public/assets/kootha-town-road-static.webp"))).toBe(true);
-    expect(publicCss).toContain("kootha-town-road-static.webp");
-    expect(publicCss).not.toContain("kootha-vehicle-drive");
-    expect(webAppSource).not.toContain("kootha-motion-vehicle");
+    for (const layer of ["street", "van", "van-shadow", "wheel-front", "wheel-front-spin", "wheel-rear", "wheel-rear-spin"]) {
+      expect(existsSync(path.resolve(`apps/web/public/assets/hero/${layer}.webp`))).toBe(true);
+    }
     expect(publicCss).not.toContain("padding: 72px 48%");
     expect(publicCss).toContain("overflow-wrap: normal");
     expect(webAppSource).toContain("/assets/illustration-enquiry.svg");

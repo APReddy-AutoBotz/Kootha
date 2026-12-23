@@ -9,6 +9,8 @@ const en = {
   eyebrow: "Advertisement work, made clear", headline: "Work planned clearly. Proof shared simply.",
   hero: "Kootha helps businesses arrange field advertisement work and receive useful proof after the work is done.",
   call: "Call",
+  playVan: "Play the van again",
+  stopVan: "Stop the moving van",
   trust: ["Admin-reviewed proof", "Work planned area by area", "Photo and work updates"],
   howEyebrow: "How Kootha works", howTitle: "Four clear steps", howAside: "The Kootha team manages the process.",
   steps: [
@@ -48,6 +50,8 @@ const te: typeof en = {
   eyebrow: "స్పష్టమైన ప్రకటన పని", headline: "పని స్పష్టంగా ప్లాన్ చేస్తాం. ఆధారం సులభంగా అందిస్తాం.",
   hero: "వ్యాపారాల కోసం ప్రకటన పనిని ఏర్పాటు చేసి, పని పూర్తయిన తర్వాత ఉపయోగకరమైన ఆధారాన్ని అందించడంలో కూత సహాయం చేస్తుంది.",
   call: "కాల్ చేయండి",
+  playVan: "వాహనం కదలికను మళ్లీ చూడండి",
+  stopVan: "వాహనం కదలికను ఆపండి",
   trust: ["మా బృందం పరిశీలించిన ఆధారం", "ప్రాంతాల వారీగా ప్లాన్ చేసిన పని", "ఫోటోలు, పని సమాచారం"],
   howEyebrow: "కూత ఎలా పనిచేస్తుంది", howTitle: "నాలుగు సులభమైన దశలు", howAside: "మొత్తం పనిని కూత బృందమే చూసుకుంటుంది.",
   steps: [
