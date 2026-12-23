@@ -57,6 +57,7 @@ describe("admin menu", () => {
     const daily = items("dailyNavItems");
     const more = items("moreNavItems");
     expect([...daily, ...more].sort()).toEqual(views.sort());
-    expect(daily).toHaveLength(8);
+    expect(daily).toEqual(expect.arrayContaining(["devices", "trackingHealth"]));
+    expect(daily).toHaveLength(10);
   });
 });

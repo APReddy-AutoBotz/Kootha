@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "./admin-workflow.css";
 import "./admin-m31.css";
 import type { FormEvent, ReactNode } from "react";
-import { BellRing, BrainCircuit, CheckCircle2, ChevronUp, ClipboardCheck, Cpu, Download, FileClock, Globe2, Inbox, LayoutDashboard, LogOut, MapPin, Megaphone, MoreHorizontal, Plus, RefreshCw, Truck, UserRoundCheck, Users } from "lucide-react";
+import { Activity, BellRing, BrainCircuit, CheckCircle2, ChevronUp, ClipboardCheck, Cpu, Download, FileClock, Globe2, Inbox, LayoutDashboard, LogOut, MapPin, Megaphone, MoreHorizontal, Plus, RefreshCw, Truck, UserRoundCheck, Users } from "lucide-react";
 import {
   adWorkAssignmentStatusOptions,
   adWorkExecutionDayStatusOptions,
@@ -6437,6 +6437,8 @@ const dailyNavItems: AdminNavItem[] = [
   { id: "drivers", label: businessLabels.admin.drivers, icon: UserRoundCheck, intro: "Approved drivers and their details." },
   { id: "driverApplications", label: "Driver Requests", icon: FileClock, intro: "Check new driver registrations and approve them." },
   { id: "vehicles", label: businessLabels.admin.vehicles, icon: Truck, intro: "Approve vehicles and keep their speaker details up to date." },
+  { id: "devices", label: "GPS Devices", icon: Cpu, intro: "GPS devices fitted to your vehicles." },
+  { id: "trackingHealth", label: "Location Health", icon: Activity, intro: "Check that phones and GPS devices are sending locations." },
   { id: "places", label: "Towns & Areas", icon: MapPin, intro: "Set up the towns you work in and the places customers ask for." }
 ];
 
@@ -6445,8 +6447,6 @@ const moreNavItems: AdminNavItem[] = [
   { id: "operations", label: "Downloads", icon: Download, intro: "Preview and download your records as a file." },
   { id: "audit", label: "Activity", icon: FileClock, intro: "See who changed what, and when." },
   { id: "alerts", label: "Alerts", icon: BellRing, intro: "Problems found automatically during work." },
-  { id: "trackingHealth", label: "Location Health", icon: MapPin, intro: "Check that phones and GPS devices are sending locations." },
-  { id: "devices", label: "GPS Devices", icon: Cpu, intro: "GPS devices fitted to vehicles. Not needed when drivers use the phone app." },
   { id: "intelligence", label: "Data Checks", icon: BrainCircuit, intro: "Technical checks on the quality of location data." }
 ];
 
