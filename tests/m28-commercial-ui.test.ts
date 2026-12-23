@@ -41,8 +41,8 @@ describe("M28 Commercial & Schedule admin request fencing", () => {
     expect(adminSource).toContain('id: "commercial"');
     expect(adminSource).toContain('activeView === "commercial"');
     expect(adminSource).toContain("CommercialScheduleWorkbench");
-    expect(adminSource).toContain("Commercial and schedule operations");
-    expect(adminSource).toContain("Track payment status and perform governed cancellation or rescheduling");
+    expect(adminSource).toContain('id: "commercial", label: "Payments & Changes"');
+    expect(adminSource).toContain("Record payments, and cancel or move work to other dates.");
   });
 
   it("routes legacy planning chronology through the versioned M28 authority", () => {

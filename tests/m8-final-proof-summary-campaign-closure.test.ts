@@ -107,8 +107,8 @@ describe("M8 final proof summary and campaign closure", () => {
 
     expect(readiness.status).toBe("ready_to_close");
     expect(readiness.canClose).toBe(true);
-    expect(readiness.warnings).toContain("Premium live tracking was requested but not enabled in this MVP.");
-    expect(readiness.warnings).toContain("GPS proof is not available in this version.");
+    expect(readiness.warnings).toContain("The customer asked for live tracking, but it was not turned on.");
+    expect(readiness.warnings.join(" ")).not.toContain("GPS");
   });
 
   it("shows waiting, rejected, and missing proof warnings", () => {

@@ -18,7 +18,7 @@ describe("M1 public website", () => {
   it("uses the centralized product name on the public website", () => {
     expect(webAppSource).toContain("resolveProductName");
     expect(webAppSource).toContain("productName");
-    expect(webAppSource).toContain("Work planned clearly. Proof shared simply.");
+    expect(webAppSource).toContain("Your ad, heard street by street.");
     expect(sharedEnquirySource).toContain("Advertisement work with clear proof");
     expect(sharedEnquirySource).toContain("Kootha team");
   });
@@ -48,8 +48,9 @@ describe("M1 public website", () => {
     }
     expect(publicCss).not.toContain("padding: 72px 48%");
     expect(publicCss).toContain("overflow-wrap: normal");
-    expect(webAppSource).toContain("/assets/illustration-enquiry.svg");
-    expect(webAppSource).toContain("/assets/illustration-summary.svg");
+    for (const photo of ["van", "market"]) {
+      expect(existsSync(path.resolve(`apps/web/public/assets/sample/${photo}.jpg`))).toBe(true);
+    }
   });
 
   it("keeps env example values as placeholders only", () => {

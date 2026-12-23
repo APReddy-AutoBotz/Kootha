@@ -6,32 +6,41 @@ export type Locale = "en" | "te";
 
 const en = {
   language: "తెలుగు", how: "How it works", proof: "What you receive", send: "Send enquiry",
-  eyebrow: "Advertisement work, made clear", headline: "Work planned clearly. Proof shared simply.",
-  hero: "Kootha helps businesses arrange field advertisement work and receive useful proof after the work is done.",
-  call: "Call",
+  eyebrow: "Loudspeaker van advertising", headline: "Your ad, heard street by street.",
+  hero: "A Kootha van announces your offer, opening or event in the areas you choose. When it is done, you get photo proof.",
+  call: "Call", callNumber: (number: string) => "Call " + number, contact: "Contact us",
+  whatsapp: "WhatsApp", whatsappMessage: "Hello Kootha, I want a loudspeaker van to announce my message. My town is: ",
   playVan: "Play the van again",
   stopVan: "Stop the moving van",
-  trust: ["Admin-reviewed proof", "Work planned area by area", "Photo and work updates"],
-  howEyebrow: "How Kootha works", howTitle: "Four clear steps", howAside: "The Kootha team manages the process.",
+  trust: ["Planned area by area", "Photos checked by our team", "One clear report at the end"],
+  howEyebrow: "How it works", howTitle: "Four simple steps", howAside: "You tell us the message. We look after the rest.",
   steps: [
-    ["Tell us the work", "Share your business, town, preferred date, and advertisement message."],
-    ["We plan it clearly", "The team confirms the areas, timing, driver, vehicle, and proof needed."],
-    ["The driver completes it", "The driver follows the plan and sends work updates and photo proof."],
-    ["You receive proof", "Admin reviews the work and prepares one simple final proof summary."]
+    ["Tell us your message", "Share what to announce, your town and areas, and the date you want."],
+    ["We agree the plan", "We confirm the areas, dates, timing and price with you, then arrange the van and driver."],
+    ["The van goes out", "The driver follows the plan, announces your message and sends photos to our team."],
+    ["You get the proof", "We check the photos and send you one simple report."]
   ],
-  proofEyebrow: "What you receive", proofTitle: "One simple record of the work",
-  proofText: "Proof is reviewed by the Kootha team before it is included in the final summary.",
-  proofList: ["Planned dates and areas", "Reviewed photo proof and updates", "Customer-safe final proof summary"],
-  proofImage: "Simple final proof summary", sample: "See a sample report",
+  proofEyebrow: "What you receive", proofTitle: "See exactly what was done",
+  proofText: "After the work you get a link to one report. Open it on your phone, print it, or save it as a PDF.",
+  proofList: ["Working hours for each day", "Areas planned and covered", "Photos checked by our team"],
+  sample: "See a full sample report", sampleLabel: "Sample report",
   startEyebrow: "Start here", startTitle: "Tell us about your advertisement work",
-  startText: "Share the basic details. Availability, scope, schedule, proof, and payment are confirmed before work begins.",
-  promise: "Your enquiry is private and reviewed only by the Kootha team.", enquiryImage: "Customer sending an enquiry",
-  faqEyebrow: "Common questions", faqTitle: "Before you send an enquiry",
+  startText: "We agree the areas, dates and price with you before any work starts.",
+  promise: "Your details stay with the Kootha team.",
+  contactPanel: {
+    title: "Call or message us", text: "Talk to us directly. It helps to have these ready:",
+    list: ["What you want announced", "Your town and the areas", "The date and number of days"],
+    notReady: "Enquiries are not open yet. Please check again soon."
+  },
+  faqEyebrow: "Common questions", faqTitle: "Good to know",
   faq: [
-    ["What advertisement work can I request?", "Shop promotions, offers, events, openings, public announcements, and other field advertising."],
-    ["Will customers see a live driver location?", "No. Customers receive reviewed updates and a final proof summary."]
+    ["What can you announce?", "Shop offers, new openings, events, sales and public announcements."],
+    ["Which areas can the van cover?", "Tell us your town and the areas you want. We check what is possible and agree the plan with you."],
+    ["How much does it cost?", "It depends on the areas and the number of days. We tell you the price before you agree to anything."],
+    ["How do I know the work was done?", "You get one report with the dates, working hours, areas and photos. Our team checks the photos first."],
+    ["Can I watch the van live on a map?", "No. We send you checked updates and the final report."]
   ],
-  footer: "Clear advertisement work. Useful proof.", privacy: "Privacy", terms: "Terms", driverConsent: "Driver consent", dataRequest: "Data request",
+  footer: "Loudspeaker van advertising with photo proof.", privacy: "Privacy", terms: "Terms", driverConsent: "Driver consent", dataRequest: "Data request",
   form: {
     label: "Customer enquiry form", step: (step: number) => `Step ${step} of 2`,
     contactTitle: "Your contact details", contactHelp: "We use these details only to discuss this enquiry.",
@@ -47,32 +56,41 @@ const en = {
 
 const te: typeof en = {
   language: "English", how: "ఎలా పనిచేస్తుంది", proof: "మీకు ఏమి అందుతుంది", send: "విచారణ పంపండి",
-  eyebrow: "స్పష్టమైన ప్రకటన పని", headline: "పని స్పష్టంగా ప్లాన్ చేస్తాం. ఆధారం సులభంగా అందిస్తాం.",
-  hero: "వ్యాపారాల కోసం ప్రకటన పనిని ఏర్పాటు చేసి, పని పూర్తయిన తర్వాత ఉపయోగకరమైన ఆధారాన్ని అందించడంలో కూత సహాయం చేస్తుంది.",
-  call: "కాల్ చేయండి",
+  eyebrow: "లౌడ్‌స్పీకర్ వాహన ప్రచారం", headline: "మీ ప్రకటన వీధి వీధినా వినిపిస్తుంది.",
+  hero: "మీ ఆఫర్, ప్రారంభోత్సవం లేదా కార్యక్రమం గురించి మీరు కోరిన ప్రాంతాల్లో కూత వాహనం ప్రచారం చేస్తుంది. పని పూర్తయ్యాక ఫోటోలతో ఆధారం అందుతుంది.",
+  call: "కాల్ చేయండి", callNumber: (number: string) => "కాల్: " + number, contact: "సంప్రదించండి",
+  whatsapp: "వాట్సాప్", whatsappMessage: "నమస్తే కూత, మా ప్రకటనను లౌడ్‌స్పీకర్ వాహనంతో ప్రచారం చేయాలి. మా ఊరు: ",
   playVan: "వాహనం కదలికను మళ్లీ చూడండి",
   stopVan: "వాహనం కదలికను ఆపండి",
-  trust: ["మా బృందం పరిశీలించిన ఆధారం", "ప్రాంతాల వారీగా ప్లాన్ చేసిన పని", "ఫోటోలు, పని సమాచారం"],
-  howEyebrow: "కూత ఎలా పనిచేస్తుంది", howTitle: "నాలుగు సులభమైన దశలు", howAside: "మొత్తం పనిని కూత బృందమే చూసుకుంటుంది.",
+  trust: ["ప్రాంతాల వారీగా ప్లాన్", "మా బృందం పరిశీలించిన ఫోటోలు", "చివరలో ఒకే స్పష్టమైన నివేదిక"],
+  howEyebrow: "ఎలా పనిచేస్తుంది", howTitle: "నాలుగు సులభమైన దశలు", howAside: "సందేశం మీరు చెప్పండి. మిగతా పని మేము చూసుకుంటాం.",
   steps: [
-    ["పని గురించి చెప్పండి", "మీ వ్యాపారం, ఊరు, కావలసిన తేదీ, ప్రకటన సందేశం తెలియజేయండి."],
-    ["మేము ప్లాన్ చేస్తాం", "ప్రాంతాలు, సమయం, డ్రైవర్, వాహనం, కావలసిన ఆధారాన్ని మా బృందం నిర్ధారిస్తుంది."],
-    ["డ్రైవర్ పని పూర్తి చేస్తారు", "డ్రైవర్ ప్లాన్ ప్రకారం పని చేసి, పని సమాచారం, ఫోటోలు పంపుతారు."],
-    ["మీకు ఆధారం అందుతుంది", "మా బృందం పనిని పరిశీలించి, సులభంగా అర్థమయ్యే ఒక నివేదికను తయారు చేస్తుంది."]
+    ["మీ సందేశం చెప్పండి", "ఏమి ప్రచారం చేయాలి, ఏ ఊరు, ఏ ప్రాంతాలు, ఏ తేదీ కావాలో తెలియజేయండి."],
+    ["ప్లాన్ నిర్ధారిస్తాం", "ప్రాంతాలు, తేదీలు, సమయం, ధర మీతో మాట్లాడి నిర్ధారిస్తాం. తర్వాత వాహనం, డ్రైవర్‌ను ఏర్పాటు చేస్తాం."],
+    ["వాహనం బయలుదేరుతుంది", "డ్రైవర్ ప్లాన్ ప్రకారం మీ సందేశాన్ని ప్రచారం చేసి, మా బృందానికి ఫోటోలు పంపుతారు."],
+    ["మీకు ఆధారం అందుతుంది", "ఫోటోలను పరిశీలించి, మీకు ఒక సులభమైన నివేదిక పంపుతాం."]
   ],
-  proofEyebrow: "మీకు ఏమి అందుతుంది", proofTitle: "పని మొత్తానికి ఒకే సులభమైన నివేదిక",
-  proofText: "నివేదికలో చేర్చే ముందు ప్రతి ఆధారాన్ని కూత బృందం పరిశీలిస్తుంది.",
-  proofList: ["ప్లాన్ చేసిన తేదీలు, ప్రాంతాలు", "పరిశీలించిన ఫోటోలు, పని సమాచారం", "మీ కోసం తయారు చేసిన తుది నివేదిక"],
-  proofImage: "సులభమైన తుది నివేదిక", sample: "నమూనా నివేదిక చూడండి",
+  proofEyebrow: "మీకు ఏమి అందుతుంది", proofTitle: "ఏ పని జరిగిందో స్పష్టంగా చూడండి",
+  proofText: "పని పూర్తయ్యాక మీకు ఒక నివేదిక లింక్ వస్తుంది. దానిని ఫోన్‌లో చూడవచ్చు, ప్రింట్ చేయవచ్చు లేదా PDF గా సేవ్ చేయవచ్చు.",
+  proofList: ["ప్రతి రోజు పని సమయం", "ప్లాన్ చేసిన, పూర్తయిన ప్రాంతాలు", "మా బృందం పరిశీలించిన ఫోటోలు"],
+  sample: "పూర్తి నమూనా నివేదిక చూడండి", sampleLabel: "నమూనా నివేదిక",
   startEyebrow: "ఇక్కడ మొదలుపెట్టండి", startTitle: "మీ ప్రకటన పని గురించి చెప్పండి",
-  startText: "ముఖ్యమైన వివరాలు పంపండి. పని మొదలయ్యే ముందు అందుబాటు, పని వివరాలు, సమయం, ఆధారం, చెల్లింపు నిర్ధారిస్తాం.",
-  promise: "మీ విచారణ గోప్యంగా ఉంటుంది. దానిని కూత బృందం మాత్రమే చూస్తుంది.", enquiryImage: "విచారణ పంపుతున్న కస్టమర్",
-  faqEyebrow: "తరచుగా అడిగే ప్రశ్నలు", faqTitle: "విచారణ పంపే ముందు",
+  startText: "పని మొదలయ్యే ముందే ప్రాంతాలు, తేదీలు, ధర మీతో మాట్లాడి నిర్ధారిస్తాం.",
+  promise: "మీ వివరాలు కూత బృందం దగ్గరే ఉంటాయి.",
+  contactPanel: {
+    title: "కాల్ చేయండి లేదా మెసేజ్ పంపండి", text: "మాతో నేరుగా మాట్లాడండి. ఈ వివరాలు సిద్ధంగా ఉంటే మంచిది:",
+    list: ["ఏమి ప్రచారం చేయాలి", "మీ ఊరు, కావలసిన ప్రాంతాలు", "తేదీ, ఎన్ని రోజులు"],
+    notReady: "విచారణలు ఇంకా ప్రారంభం కాలేదు. దయచేసి కొద్ది రోజుల తర్వాత చూడండి."
+  },
+  faqEyebrow: "తరచుగా అడిగే ప్రశ్నలు", faqTitle: "తెలుసుకోవలసినవి",
   faq: [
-    ["ఎలాంటి ప్రకటన పనిని అడగవచ్చు?", "షాపు ప్రచారం, ఆఫర్లు, కార్యక్రమాలు, ప్రారంభోత్సవాలు, ప్రజా ప్రకటనలు, ఇతర క్షేత్రస్థాయి ప్రచారం."],
-    ["కస్టమర్లకు డ్రైవర్ ప్రస్తుత లొకేషన్ కనిపిస్తుందా?", "కనిపించదు. కస్టమర్లకు పరిశీలించిన సమాచారం, తుది నివేదిక అందుతాయి."]
+    ["ఏమి ప్రచారం చేయవచ్చు?", "షాపు ఆఫర్లు, కొత్త ప్రారంభోత్సవాలు, కార్యక్రమాలు, అమ్మకాలు, ప్రజా ప్రకటనలు."],
+    ["వాహనం ఏ ప్రాంతాలకు వెళ్తుంది?", "మీ ఊరు, కావలసిన ప్రాంతాలు చెప్పండి. ఏది సాధ్యమో చూసి మీతో ప్లాన్ నిర్ధారిస్తాం."],
+    ["ఎంత ఖర్చవుతుంది?", "ప్రాంతాలు, రోజుల సంఖ్యను బట్టి ఉంటుంది. మీరు ఒప్పుకునే ముందే ధర చెబుతాం."],
+    ["పని జరిగిందని నాకు ఎలా తెలుస్తుంది?", "తేదీలు, పని సమయం, ప్రాంతాలు, ఫోటోలతో ఒక నివేదిక అందుతుంది. ఫోటోలను ముందుగా మా బృందం పరిశీలిస్తుంది."],
+    ["వాహనాన్ని మ్యాప్‌లో లైవ్‌గా చూడవచ్చా?", "లేదు. పరిశీలించిన సమాచారం, తుది నివేదిక పంపుతాం."]
   ],
-  footer: "స్పష్టమైన ప్రకటన పని. ఉపయోగకరమైన ఆధారం.", privacy: "గోప్యత", terms: "నిబంధనలు", driverConsent: "డ్రైవర్ సమ్మతి", dataRequest: "డేటా అభ్యర్థన",
+  footer: "ఫోటో ఆధారంతో లౌడ్‌స్పీకర్ వాహన ప్రచారం.", privacy: "గోప్యత", terms: "నిబంధనలు", driverConsent: "డ్రైవర్ సమ్మతి", dataRequest: "డేటా అభ్యర్థన",
   form: {
     label: "కస్టమర్ విచారణ ఫారం", step: (step: number) => `2 దశల్లో ${step}వ దశ`,
     contactTitle: "మిమ్మల్ని సంప్రదించే వివరాలు", contactHelp: "ఈ విచారణ గురించి మాట్లాడటానికి మాత్రమే ఈ వివరాలు వాడతాం.",
