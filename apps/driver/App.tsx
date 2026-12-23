@@ -1990,6 +1990,7 @@ export function App() {
                 {workPanel === "work" ? (
                   <View style={styles.panelBody}>
                     <Text style={styles.panelTitle}>{t("Next work action")}</Text>
+                    {currentStatus === "issue_reported" ? <Text style={styles.body}>{t("The team can see the problem. Continue or end the work when you can.")}</Text> : null}
                     {canStartWork(currentStatus) ? (
                       <PrimaryButton label={locale === "te" ? "పని ప్రారంభించండి" : driverLabels.startWork} icon="play-circle-outline" disabled={isWorkLoading} onPress={() => void handleWorkAction("start")} />
                     ) : null}

@@ -30,7 +30,7 @@ For a development build or APK, AP must choose the build service and provide set
 
 ### Local release APK on Windows
 
-This is how the 14 Nov 2026 phone test build was made. It needs the generated `apps/driver/android` folder (ignored by Git), Android Studio's JDK as `JAVA_HOME`, and `apps/driver/.env.local` holding the hosted URL, the public anon key and `EXPO_PUBLIC_ADMIN_PHONE`.
+This is how the 14 Nov 2026 phone test build was made. It needs the generated `apps/driver/android` folder (ignored by Git), a JDK from 17 to 21 as `JAVA_HOME` (Android Studio 2026.2 ships Java 25, which is too new for this build), and `apps/driver/.env.local` holding the hosted URL, the public anon key and `EXPO_PUBLIC_ADMIN_PHONE`.
 
 ```bash
 cd apps/driver/android
