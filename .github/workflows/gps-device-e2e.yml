@@ -62,7 +62,8 @@ jobs:
           docker rm -f traccar
           cd gateway
           mkdir -p config && echo '{}' > config/devices.json
-          KOOTHA_URL=https://kootha.example docker compose up -d
+          export KOOTHA_URL=https://kootha.example
+          docker compose up -d
           for _ in $(seq 60); do (exec 3<>/dev/tcp/127.0.0.1/5027) 2>/dev/null && break; sleep 1; done
           node simulator.mjs 127.0.0.1 5027 350000000000001 0
           sleep 5

@@ -76,27 +76,26 @@ set search_path = pg_catalog, public
 as $$
 #variable_conflict use_column
 declare
-  v_good record;
-  v_row record;
+  v_good public.location_points%rowtype;
+  v_row public.location_points%rowtype;
   v_moved double precision;
   v_found boolean := false;
 begin
   for v_row in
-    select p.recorded_at as at, p.lat::double precision as point_lat, p.lng::double precision as point_lng, p.speed as point_speed, p.heading as point_heading
-    from public.location_points p
+    select p.* from public.location_points p
     where p.ad_work_day_id = p_day_id and not p.synthetic and coalesce(p.accuracy_meters, 0) <= 100
       and (case when p.source in ('device', 'physical_device') then 'device' else 'phone' end) = p_family
     order by p.recorded_at, p.id
   loop
     if v_found then
-      v_moved := public.m31_distance_meters(v_good.point_lat, v_good.point_lng, v_row.point_lat, v_row.point_lng);
-      continue when v_moved > 100 and v_moved > 45 * greatest(1, extract(epoch from v_row.at - v_good.at));
+      v_moved := public.m31_distance_meters(v_good.lat::double precision, v_good.lng::double precision, v_row.lat::double precision, v_row.lng::double precision);
+      continue when v_moved > 100 and v_moved > 45 * greatest(1, extract(epoch from v_row.recorded_at - v_good.recorded_at));
     end if;
     v_good := v_row;
     v_found := true;
   end loop;
   if v_found then
-    recorded_at := v_good.at; lat := v_good.point_lat; lng := v_good.point_lng; speed := v_good.point_speed; heading := v_good.point_heading;
+    recorded_at := v_good.recorded_at; lat := v_good.lat; lng := v_good.lng; speed := v_good.speed; heading := v_good.heading;
     return next;
   end if;
 end;
