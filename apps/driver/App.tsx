@@ -49,6 +49,7 @@ import {
   Linking,
   Pressable,
   SafeAreaView,
+  StatusBar,
   ScrollView,
   StyleSheet,
   Switch,
@@ -78,6 +79,7 @@ import {
   withDriverApiTimeout,
 } from "./src/locationProof";
 import type { BufferedLocationPoint, IdempotencyAttempt } from "./src/locationProof";
+import { isDriverProblemMessage } from "./src/messageTone";
 import { translateDriverText } from "./src/translate";
 import type { DriverLocale } from "./src/translate";
 
@@ -642,6 +644,15 @@ function OptionButton<T extends string>({
   );
 }
 
+function DriverMessage({ message, t }: { message: string; t: (text: string) => string }) {
+  if (!message) return null;
+  return (
+    <Text accessibilityLiveRegion="polite" style={[styles.notice, isDriverProblemMessage(message) && styles.noticeProblem]}>
+      {t(message)}
+    </Text>
+  );
+}
+
 function PrimaryButton({
   label,
   icon,
@@ -830,6 +841,7 @@ export function App() {
   const [workCode, setWorkCode] = useState("");
   const [workRows, setWorkRows] = useState<DriverWorkRow[]>([]);
   const [workMessage, setWorkMessage] = useState("");
+  const [workMessageAction, setWorkMessageAction] = useState<DriverExecutionAction | null>(null);
   const [isWorkLoading, setIsWorkLoading] = useState(false);
   const [completionNote, setCompletionNote] = useState("");
   const [issueNote, setIssueNote] = useState("");
@@ -1334,7 +1346,7 @@ export function App() {
         return false;
       }
       if (showMessage) {
-        setLocationMessage("Location update saved (" + localQuality + ").");
+        setLocationMessage(localQuality === "weak" ? "Location update saved. Location is not exact here." : "Location update saved.");
       } else {
         clearLocationFixWarning();
       }
@@ -1514,6 +1526,7 @@ export function App() {
     if (!currentWork) {
       return;
     }
+    setWorkMessageAction(action);
 
     const note = action === "end"
       ? completionNote
@@ -1801,6 +1814,7 @@ export function App() {
 
   return (
     <SafeAreaView style={styles.screen}>
+      <StatusBar barStyle="dark-content" backgroundColor="#fff8ec" />
       <ScrollView ref={screenScroll} contentContainerStyle={styles.shell} keyboardShouldPersistTaps="handled">
         <KoothaBrand name={productName} />
 
@@ -1872,7 +1886,7 @@ export function App() {
                     disabled={isWorkLoading}
                     onPress={handleOpenWork}
                   />
-                  {workMessage ? <Text style={styles.notice}>{t(workMessage)}</Text> : null}
+                  <DriverMessage message={workMessage} t={t} />
                 </View>
 
                 <Pressable style={styles.helpLink} onPress={() => void handleCallAdmin()}>
@@ -1928,7 +1942,7 @@ export function App() {
                       accessibilityRole="tab"
                       accessibilityState={{ selected: workPanel === item.id }}
                       style={[styles.workTab, workPanel === item.id && styles.workTabActive]}
-                      onPress={() => setWorkPanel(item.id)}
+                      onPress={() => { setWorkPanel(item.id); setWorkMessage(""); }}
                     >
                       <MaterialCommunityIcons name={item.icon} size={22} color={workPanel === item.id ? "#fffaf1" : "#65594f"} />
                       <Text style={[styles.workTabText, workPanel === item.id && styles.workTabTextActive]}>{t(item.label)}</Text>
@@ -1948,6 +1962,7 @@ export function App() {
                     {canTakeBreak(currentStatus) ? (
                       <SecondaryButton label={locale === "te" ? "విరామం తీసుకోండి" : driverLabels.takeBreak} icon="pause-circle-outline" disabled={isWorkLoading} onPress={() => void handleWorkAction("take_break")} />
                     ) : null}
+                    {(workMessageAction !== "end" || !canEndWork(currentStatus)) && workMessage !== driverLabels.workCompleted ? <DriverMessage message={workMessage} t={t} /> : null}
                     {currentStatus === "completed" ? (
                       <View style={styles.completeBox}>
                         <MaterialCommunityIcons name="check-circle" size={34} color="#247243" />
@@ -1976,11 +1991,11 @@ export function App() {
                           <Text style={styles.locationStatusText}>{t(getTrackingSessionStatusLabel(locationStatus))}</Text>
                           <Text style={styles.locationStatusText}>{pendingOfflineCount > 0 ? `${pendingOfflineCount} ${t("waiting to sync")}` : t("Synced")}</Text>
                         </View>
-                        <PrimaryButton label={t(driverLabels.startLocationProof)} icon="crosshairs-gps" disabled={!canStartLocationProof || isLocationBusy} onPress={() => void handleStartLocationProof()} />
+                        {locationSessionId && locationStatus === "running" ? null : <PrimaryButton label={t(driverLabels.startLocationProof)} icon="crosshairs-gps" disabled={!canStartLocationProof || isLocationBusy} onPress={() => void handleStartLocationProof()} />}
                         {locationSessionId && locationStatus === "running" && currentStatus === "running" ? <SecondaryButton label={locale === "te" ? "ఇప్పుడే లొకేషన్ సేవ్ చేయండి" : "Save Location Now"} icon="map-marker-plus-outline" disabled={isLocationBusy || isLocationSyncing} onPress={() => void handleSaveLocationNow()} /> : null}
                         {pendingOfflineCount > 0 ? <SecondaryButton label={isLocationSyncing ? t(driverLabels.syncingLocationProof) : (locale === "te" ? "ఇప్పుడే సింక్ చేయండి" : "Sync Now")} icon="sync" disabled={!locationSessionId || isLocationSyncing} onPress={() => void handleSyncNow()} /> : null}
                         {locationSessionId && locationStatus !== "stopped" ? <SecondaryButton label={t(driverLabels.stopLocationProof)} icon="stop-circle-outline" disabled={isLocationBusy} onPress={() => void handleStopLocationProof("other")} /> : null}
-                        {locationMessage ? <Text style={styles.notice}>{t(locationMessage)}</Text> : null}
+                        <DriverMessage message={locationMessage} t={t} />
                       </View>
                     ) : null}
 
@@ -1989,6 +2004,7 @@ export function App() {
                         <Text style={styles.label}>{t("Completion note")}</Text>
                         <TextInput style={[styles.input, styles.textArea]} value={completionNote} maxLength={600} multiline onChangeText={setCompletionNote} placeholder={t("What was completed?")} />
                         <PrimaryButton label={locale === "te" ? "పని ముగించండి" : driverLabels.endWork} icon="check-circle-outline" disabled={isWorkLoading} onPress={() => void handleWorkAction("end")} />
+                        {workMessageAction === "end" ? <DriverMessage message={workMessage} t={t} /> : null}
                       </View>
                     ) : null}
                   </View>
@@ -2019,14 +2035,14 @@ export function App() {
                       {proofPhoto ? <View style={styles.photoPreviewBox}><Image source={{ uri: proofPhoto.uri }} style={styles.photoPreview} /><Text style={styles.body}>{proofPhoto.fileName || t("Selected photo")}</Text></View> : null}
                       <PrimaryButton label={isProofSubmitting ? t("Sending...") : t(driverLabels.submitProof)} icon="cloud-upload-outline" disabled={!canUploadPhotoProof(currentStatus) || isProofSubmitting || !proofPhoto} onPress={() => void handleSubmitPhotoProof()} />
                     </View>
-                    {workMessage ? <Text style={styles.notice}>{t(workMessage)}</Text> : null}
+                    <DriverMessage message={workMessage} t={t} />
                   </View>
                 ) : null}
 
                 {workPanel === "help" ? (
                   <View style={styles.panelBody}>
                     <Text style={styles.panelTitle}>{t("Help with this work")}</Text>
-                    <Text style={styles.label}>{t(driverLabels.issueReported)}</Text>
+                    <Text style={styles.label}>{t("Report a problem")}</Text>
                     <TextInput style={[styles.input, styles.textArea]} value={issueNote} maxLength={600} multiline onChangeText={setIssueNote} placeholder={t("Describe the problem in simple words")} />
                     <SecondaryButton label={t("Send issue to admin")} icon="alert-circle-outline" disabled={isWorkLoading} onPress={() => void handleWorkAction("issue")} />
                     <PrimaryButton label={t(driverLabels.callAdmin)} icon="phone" onPress={() => void handleCallAdmin()} />
@@ -2034,7 +2050,7 @@ export function App() {
                     <Text style={styles.body}>{t("This tells the Kootha team whether to call you for other work.")}</Text>
                     <SecondaryButton label={t("I am free")} icon="check" disabled={isWorkLoading} onPress={() => void handleSetAvailability(true)} />
                     <SecondaryButton label={t("I am not free")} icon="close" disabled={isWorkLoading} onPress={() => void handleSetAvailability(false)} />
-                    {workMessage ? <Text style={styles.notice}>{t(workMessage)}</Text> : null}
+                    <DriverMessage message={workMessage} t={t} />
                   </View>
                 ) : null}
               </View>
@@ -2094,7 +2110,7 @@ export function App() {
               </Pressable>
 
               {errors.length > 0 ? <View style={styles.errorBox}>{errors.map((error) => <Text style={styles.errorText} key={error}>{t(error)}</Text>)}</View> : null}
-              {statusMessage ? <Text style={styles.notice}>{t(statusMessage)}</Text> : null}
+              <DriverMessage message={statusMessage} t={t} />
 
               <PrimaryButton label={isSubmitting ? t("Sending...") : t(driverLabels.submitDetails)} icon="account-check-outline" disabled={isSubmitting} onPress={handleSubmit} />
               <SecondaryButton label={t(driverLabels.callAdmin)} icon="phone-outline" onPress={() => void handleCallAdmin()} />
@@ -2163,6 +2179,7 @@ const styles = StyleSheet.create({
     lineHeight: 38
   },
   sectionTitle: {
+    flexShrink: 1,
     color: "#27231f",
     fontSize: 24,
     fontWeight: "900",
@@ -2181,6 +2198,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
     padding: 12
+  },
+  noticeProblem: {
+    borderLeftColor: "#c93f2d",
+    backgroundColor: "#fff1ed"
   },
   form: {
     gap: 12

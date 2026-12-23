@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { businessLabels } from "@kootha/shared";
+import { isDriverProblemMessage } from "../apps/driver/src/messageTone";
 import { translateDriverText } from "../apps/driver/src/translate";
 
 const app = readFileSync(path.resolve("apps/driver/App.tsx"), "utf8");
@@ -17,6 +18,7 @@ describe("driver app in Telugu", () => {
   it("has Telugu for every message the app sets", () => {
     const messages = [...app.matchAll(/set(?:Work|Location|Status)Message\("([^"]+)"\)/g)].map((match) => match[1])
       .concat([...app.matchAll(/toDriverErrorMessage\(error, "([^"]+)"\)/g)].map((match) => match[1]))
+      .concat([...app.matchAll(/Error\("([A-Z][^"]+)"/g)].map((match) => match[1]))
       .concat([...app.matchAll(/(?:Message ?= ?|const message = )"([^"]+)"/g)].map((match) => match[1]));
     expect(messages.length).toBeGreaterThan(15);
     expect(messages.filter((message) => !hasTelugu(translateDriverText(message, "te")))).toEqual([]);
@@ -37,5 +39,21 @@ describe("driver app in Telugu", () => {
   it("remembers the mobile number but never the Work Code", () => {
     expect(app).toContain("AsyncStorage.setItem(driverMobileStorageKey");
     expect(app).not.toMatch(/AsyncStorage\.setItem\([^)]*workCode/i);
+  });
+
+  it("shows a failure as a problem and never as good news", () => {
+    const failures = [...app.matchAll(/Error\("([A-Z][^"]+)"/g)].map((match) => match[1])
+      .concat([...app.matchAll(/toDriverErrorMessage\(error, "([^"]+)"\)/g)].map((match) => match[1]))
+      .concat("Invalid work code or mobile number.", "Completion note is required.", "Location Proof stopped because active work authorization changed.");
+    expect(failures.length).toBeGreaterThan(20);
+    expect(failures.filter((message) => !isDriverProblemMessage(message))).toEqual([]);
+    for (const good of ["Assigned Work opened.", "Work update saved.", "Proof Sent.", "Location update saved.", "The team can see that you are free."]) {
+      expect(isDriverProblemMessage(good)).toBe(false);
+    }
+  });
+
+  it("shows work messages on every work tab", () => {
+    const workTab = app.slice(app.indexOf('workPanel === "work" ? ('), app.indexOf('workPanel === "proof" ? ('));
+    expect(workTab.match(/<DriverMessage message=\{workMessage\}/g)).toHaveLength(2);
   });
 });
