@@ -58,3 +58,7 @@ There is no counter for wrong Work Codes. A code has about 49 bits and also need
 ## Applying it
 
 The two migrations are `20261222190000_m31_towns_areas_coverage_customers.sql` and `20261222200000_m31_customer_proof_report.sql`. Apply them before the new website and driver app are used.
+
+## Phone run
+
+The second phone run is recorded in [the 23 December results](../pilot/m31-real-device-results-2026-12-23.md). It found that a driver who reported a problem could not continue or end the work; migration `20261223123000_m31_continue_after_driver_issue.sql` fixes that.

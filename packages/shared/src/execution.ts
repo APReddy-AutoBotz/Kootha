@@ -82,12 +82,13 @@ export function canTakeBreak(status: AdWorkExecutionDayStatus): boolean {
   return status === "running";
 }
 
+// A reported problem does not finish the work: the driver can continue or end it.
 export function canResumeWork(status: AdWorkExecutionDayStatus): boolean {
-  return status === "on_break";
+  return status === "on_break" || status === "issue_reported";
 }
 
 export function canEndWork(status: AdWorkExecutionDayStatus): boolean {
-  return status === "running" || status === "on_break";
+  return status === "running" || status === "on_break" || status === "issue_reported";
 }
 
 export function canAddProofNote(status: AdWorkExecutionDayStatus): boolean {

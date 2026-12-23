@@ -73,6 +73,9 @@ describe("M6 ad work execution without GPS", () => {
     expect(canEndWork("running")).toBe(true);
     expect(canEndWork("on_break")).toBe(true);
     expect(canEndWork("ready")).toBe(false);
+    expect(canResumeWork("issue_reported")).toBe(true);
+    expect(canEndWork("issue_reported")).toBe(true);
+    expect(canResumeWork("completed")).toBe(false);
   });
 
   it("requires notes for end, issue, and proof note actions", () => {
