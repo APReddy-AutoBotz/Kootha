@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(23);
 
 insert into public.user_profiles (auth_user_id, display_name, role) values ('32000000-0000-4000-8000-000000000001', 'Fake Map Admin', 'admin');
 insert into public.drivers (id, name, phone, approval_status, onboarding_status) values ('32000000-0000-4000-8000-000000000002', 'Fake Map Driver', '9000032001', 'approved', 'approved');
@@ -42,6 +42,8 @@ select set_config('request.jwt.claim.sub', '32000000-0000-4000-8000-000000000001
 select is(pg_temp.van(), null, 'Work that has not started is not on the map');
 update public.ad_work_days set execution_status = 'running', execution_started_at = now() - interval '1 hour', execution_updated_at = now() - interval '1 hour' where id = '32000000-0000-4000-8000-000000000007';
 select is(pg_temp.van() -> 'last', 'null'::jsonb, 'A van with no location yet is listed without a place');
+select is(pg_temp.van() -> 'loudspeaker', 'null'::jsonb, 'and nothing is said about a loudspeaker that is not wired');
+select ok(not has_function_privilege('authenticated', 'public.m32_day_loudspeaker(uuid)', 'EXECUTE'), 'Loudspeaker readings are reached only through the admin functions');
 
 insert into public.tracking_sessions (id, ad_work_id, ad_work_day_id, assignment_id, driver_id, vehicle_id, source_type, tracking_mode, status, started_at, point_count)
 values ('32000000-0000-4000-8000-000000000008', '32000000-0000-4000-8000-000000000005', '32000000-0000-4000-8000-000000000007', '32000000-0000-4000-8000-000000000006', '32000000-0000-4000-8000-000000000002', '32000000-0000-4000-8000-000000000003', 'mobile', 'phone_location', 'running', now() - interval '1 hour', 0);

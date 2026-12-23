@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createBridge, toKoothaEvent } from "../gateway/bridge.mjs";
 import { alongLoop, encodeRecords } from "../gateway/simulator.mjs";
 import { GenericHttpTelemetryAdapterV1 } from "../netlify/functions/_telemetry/generic-http-adapter";
-import { describeAge, describeVan } from "../packages/shared/src/liveMap";
+import { describeAge, describeLoudspeaker, describeVan } from "../packages/shared/src/liveMap";
 import type { LiveVan } from "../packages/shared/src/liveMap";
 
 const imei = "350000000000001";
@@ -29,6 +29,13 @@ describe("turning a Traccar reading into a Kootha event", () => {
     expect(converted.event.position).toMatchObject({ latitude: 15.5057, longitude: 80.0499, headingDegrees: 90, satellites: 9 });
     expect(converted.event.position!.speedMetersPerSecond).toBeCloseTo(5.14, 2);
     expect(converted.event.position).not.toHaveProperty("accuracyMeters");
+  });
+
+  it("reports the loudspeaker input only when the device sends it", () => {
+    expect(toKoothaEvent(reading(noon, {}, { in1: true }))!.event.observations).toContainEqual({ metric: "loudspeaker_power", value: true, unit: "boolean" });
+    expect(JSON.stringify(toKoothaEvent(reading())!.event)).not.toContain("loudspeaker");
+    const result = new GenericHttpTelemetryAdapterV1().normalize(toKoothaEvent(reading(noon, {}, { in1: false }))!.event, { authenticatedDeviceExternalId: "GPS-1", authenticationMethod: "bearer_digest", credentialKeyId: "k1" } as never, new Date(noon + 2000).toISOString());
+    expect(JSON.stringify(result)).toContain('"metric":"loudspeaker_power","value":false');
   });
 
   it("never passes on an old or empty place as if the van were there", () => {
@@ -154,12 +161,21 @@ describe("the pretend FMC130", () => {
 });
 
 describe("what the live map says about a van", () => {
-  const van = (change: Partial<LiveVan>): LiveVan => ({ dayId: "d", adWorkId: "w", businessName: "Fake", town: null, status: "running", startedAt: null, driverName: null, vehicleNumber: null, phoneSeenAt: null, deviceSeenAt: null, path: [], areas: [], last: { at: new Date(noon).toISOString(), lat: 1, lng: 1, source: "device", speedKmh: 20, heading: 0 }, ...change });
+  const van = (change: Partial<LiveVan>): LiveVan => ({ dayId: "d", adWorkId: "w", businessName: "Fake", town: null, status: "running", startedAt: null, driverName: null, vehicleNumber: null, phoneSeenAt: null, deviceSeenAt: null, loudspeaker: null, path: [], areas: [], last: { at: new Date(noon).toISOString(), lat: 1, lng: 1, source: "device", speedKmh: 20, heading: 0 }, ...change });
   it("does not call a van moving when its last place is old", () => {
     expect(describeVan(van({}), noon + 20000)).toEqual({ state: "moving", text: "Moving, 20 km/h, just now" });
     expect(describeVan(van({}), noon + 12 * 60000).state).toBe("quiet");
     expect(describeVan(van({ status: "on_break" }), noon + 12 * 60000).text).toBe("On a break. Last seen 12 min ago");
     expect(describeVan(van({ last: null }), noon).state).toBe("none");
+  });
+
+  it("speaks about the loudspeaker only while the reading is fresh and work is running", () => {
+    const loudspeaker = { on: true, at: new Date(noon).toISOString(), onSeconds: 4500, knownSeconds: 5000 };
+    expect(describeLoudspeaker(van({ loudspeaker }), noon)).toEqual({ on: true, text: "Loudspeaker on, 1 hour 15 min today" });
+    expect(describeLoudspeaker(van({ loudspeaker: { ...loudspeaker, on: false } }), noon)?.text).toBe("Loudspeaker off, was on for 1 hour 15 min today");
+    expect(describeLoudspeaker(van({ loudspeaker }), noon + 12 * 60000)).toBeNull();
+    expect(describeLoudspeaker(van({ loudspeaker, status: "on_break" }), noon)).toBeNull();
+    expect(describeLoudspeaker(van({}), noon)).toBeNull();
   });
   it("writes ages plainly", () => {
     expect(describeAge(new Date(noon).toISOString(), noon + 3 * 3600000 + 5 * 60000)).toBe("3 h 5 min ago");

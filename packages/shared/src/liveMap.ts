@@ -1,4 +1,5 @@
-import type { RoutePoint } from "./workReport";
+import { formatMinutes } from "./workReport";
+import type { LoudspeakerReading, RoutePoint } from "./workReport";
 
 export interface LiveVan {
   dayId: string;
@@ -12,6 +13,7 @@ export interface LiveVan {
   phoneSeenAt: string | null;
   deviceSeenAt: string | null;
   last: { at: string; lat: number; lng: number; source: "phone" | "device"; speedKmh: number | null; heading: number | null } | null;
+  loudspeaker: LoudspeakerReading | null;
   path: RoutePoint[];
   areas: { name: string; lat: number; lng: number; radiusMeters: number }[];
 }
@@ -39,4 +41,14 @@ export function describeVan(van: LiveVan, now: number): { state: "break" | "none
   if (now - new Date(van.last.at).getTime() > LIVE_QUIET_MINUTES * 60000) return { state: "quiet", text: "No location for a while. Last seen " + age };
   const speed = van.last.speedKmh ?? 0;
   return speed >= 3 ? { state: "moving", text: "Moving, " + Math.round(speed) + " km/h, " + age } : { state: "stopped", text: "Standing still, " + age };
+}
+
+/** Says whether the loudspeaker amplifier has power. Null when the device is not wired to it, or its reading is old. */
+export function describeLoudspeaker(van: LiveVan, now: number): { on: boolean; text: string } | null {
+  const reading = van.loudspeaker;
+  if (!reading || van.status !== "running" || now - new Date(reading.at).getTime() > LIVE_QUIET_MINUTES * 60000) return null;
+  const minutes = Math.round(reading.onSeconds / 60);
+  const total = minutes > 0 ? formatMinutes(minutes) + " today" : "";
+  if (reading.on) return { on: true, text: "Loudspeaker on" + (total ? ", " + total : "") };
+  return { on: false, text: "Loudspeaker off" + (total ? ", was on for " + total : "") };
 }

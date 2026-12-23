@@ -36,7 +36,14 @@ A GPS device cannot talk to Kootha directly. It talks to this gateway, which run
    - **GPRS**: your SIM's APN; server domain = the server's address, port 5027, protocol TCP
    - **System**: Codec 8
    - **Data acquisition, moving**: every 10 seconds, or 100 metres, or 10 degrees of turning; send every 10 seconds
+   - **I/O**: Digital Input 1, priority Low, on change
    - **Security**: a password of your own
+
+## Loudspeaker on or off
+
+Ask the electrician who fits the device to join its **Digital Input 1** wire to the wire that carries power to the loudspeaker amplifier only when the amplifier is switched on, with a common ground and a small fuse. Kootha then shows "Loudspeaker on" on the live map and the time it was on in the job.
+
+This shows that the amplifier has power. It does not prove that the advertisement is playing. If the wire is not joined, Kootha says nothing about the loudspeaker.
 
 ## Try it without a device
 

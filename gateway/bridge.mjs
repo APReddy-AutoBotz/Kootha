@@ -57,7 +57,11 @@ export function toKoothaEvent(body) {
   if (placed) event.health.gpsFix = "three_dimensional";
   if (finite(attributes.batteryLevel) && attributes.batteryLevel >= 0 && attributes.batteryLevel <= 100) event.health.batteryPercent = round(attributes.batteryLevel, 0);
   if (finite(attributes.power)) event.health.externalPower = attributes.power > 6;
-  if (typeof attributes.ignition === "boolean") event.observations = [{ metric: "ignition", value: attributes.ignition, unit: "boolean" }];
+  const observations = [];
+  if (typeof attributes.ignition === "boolean") observations.push({ metric: "ignition", value: attributes.ignition, unit: "boolean" });
+  // Digital input 1 is wired to the loudspeaker amplifier's power (see README).
+  if (typeof attributes.in1 === "boolean") observations.push({ metric: "loudspeaker_power", value: attributes.in1, unit: "boolean" });
+  if (observations.length > 0) event.observations = observations;
 
   // The same reading sent twice gets the same id, so Kootha counts it once.
   event.clientEventId = at + "-" + createHash("sha256").update(JSON.stringify(event)).digest("hex").slice(0, 16);

@@ -74,7 +74,6 @@ describe("M1 public website", () => {
     expect(driverConfig).not.toContain("ACCESS_COARSE_LOCATION");
     expect(driverConfig).not.toContain("ACCESS_BACKGROUND_LOCATION");
     expect(driverConfig).not.toContain("RECORD_AUDIO");
-    expect(driverConfig).not.toContain("CAMERA");
   });
 
   it("does not add Google Maps usage", () => {

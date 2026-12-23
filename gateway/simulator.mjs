@@ -18,7 +18,7 @@ function crc16(bytes) {
   return crc;
 }
 
-/** One Codec 8 packet. Each record: { at, lat, lng, speedKmh, heading, satellites, ignition, batteryPercent, powerVolts } */
+/** One Codec 8 packet. Each record: { at, lat, lng, speedKmh, heading, satellites, ignition, loudspeaker, batteryPercent, powerVolts } */
 export function encodeRecords(records) {
   const parts = [Buffer.from([0x08, records.length])];
   for (const record of records) {
@@ -31,13 +31,13 @@ export function encodeRecords(records) {
     head.writeUInt16BE(Math.round(record.heading ?? 0), 19);
     head.writeUInt8(record.satellites ?? 11, 21);
     head.writeUInt16BE(Math.round(record.speedKmh ?? 0), 22);
-    // Readings: ignition (239), battery percent (113), supply voltage in millivolts (66).
-    const oneByte = Buffer.from([2, 239, record.ignition === false ? 0 : 1, 113, record.batteryPercent ?? 96]);
+    // Readings: digital input 1 (1), ignition (239), battery percent (113), supply voltage in millivolts (66).
+    const oneByte = Buffer.from([3, 1, record.loudspeaker ? 1 : 0, 239, record.ignition === false ? 0 : 1, 113, record.batteryPercent ?? 96]);
     const twoBytes = Buffer.alloc(4);
     twoBytes.writeUInt8(1, 0);
     twoBytes.writeUInt8(66, 1);
     twoBytes.writeUInt16BE(Math.round((record.powerVolts ?? 13.6) * 1000), 2);
-    parts.push(head, Buffer.from([0, 3]), oneByte, twoBytes, Buffer.from([0, 0]));
+    parts.push(head, Buffer.from([0, 4]), oneByte, twoBytes, Buffer.from([0, 0]));
   }
   parts.push(Buffer.from([records.length]));
   const data = Buffer.concat(parts);
@@ -118,7 +118,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const every = 10;
   const speedKmh = 18;
   for (let seconds = 0; seconds <= Number(minutes) * 60; seconds += every) {
-    await device.send([{ at: Date.now(), ...alongLoop((speedKmh / 3.6) * seconds), speedKmh }]);
+    await device.send([{ at: Date.now(), ...alongLoop((speedKmh / 3.6) * seconds), speedKmh, loudspeaker: true }]);
     console.log("sent " + (seconds / every + 1));
     await new Promise((resolve) => setTimeout(resolve, every * 1000));
   }

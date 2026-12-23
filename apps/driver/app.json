@@ -19,7 +19,8 @@
                                  "package":  "com.kootha.driver",
                                  "permissions":  [
                                                      "android.permission.READ_MEDIA_IMAGES",
-                                                     "android.permission.ACCESS_FINE_LOCATION"
+                                                     "android.permission.ACCESS_FINE_LOCATION",
+                                                     "android.permission.CAMERA"
                                                  ],
                                  "versionCode":  1
                              },
@@ -30,7 +31,7 @@
                                  [
                                      "expo-image-picker",
                                      {
-                                         "cameraPermission":  false,
+                                         "cameraPermission":  "Kootha Driver uses the camera only when you take a work photo.",
                                          "microphonePermission":  false
                                      }
                                  ],

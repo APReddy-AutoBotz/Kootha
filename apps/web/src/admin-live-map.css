@@ -41,3 +41,6 @@
   .live-holder { height: 52svh; min-height: 300px; }
 }
 @media (max-width: 480px) { .live-tools button { padding: 0 11px; font-size: 14px; } }
+.live-speaker { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--kootha-red); }
+.live-speaker.is-on { color: var(--kootha-green); }
+.live-speaker svg { flex: none; }

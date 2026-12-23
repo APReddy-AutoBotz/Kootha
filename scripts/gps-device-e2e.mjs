@@ -117,7 +117,7 @@ async function startDevice(id) {
         const time = new Date(record.at).toISOString().replace("Z", "+00:00");
         const response = await fetch("http://127.0.0.1:8090/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
           position: { deviceTime: time, fixTime: time, serverTime: time, valid: true, outdated: false, latitude: record.lat, longitude: record.lng, altitude: 12, speed: (record.speedKmh ?? 0) / 1.852, course: record.heading ?? 0, accuracy: 0, protocol: "teltonika",
-            attributes: { sat: 11, ignition: record.ignition !== false, batteryLevel: 96, power: 13.6, motion: true } },
+            attributes: { sat: 11, ignition: record.ignition !== false, in1: Boolean(record.loudspeaker), batteryLevel: 96, power: 13.6, motion: true } },
           device: { id: 1, uniqueId: id, name: id },
         }) });
         must(response.ok, "The bridge did not save a reading");
@@ -210,10 +210,11 @@ try {
 
   const tracker = await startDevice(imei);
   let metres = 0;
+  let loudspeaker = false;
   const drive = async (count, gapMs = 1000) => {
     for (let index = 0; index < count; index += 1) {
       metres += 36;
-      await tracker.send([{ at: Date.now(), ...alongLoop(metres), speedKmh: 36 }]);
+      await tracker.send([{ at: Date.now(), ...alongLoop(metres), speedKmh: 36, loudspeaker }]);
       await sleep(gapMs);
     }
   };
@@ -227,7 +228,12 @@ try {
   await setDay("running", { execution_started_at: new Date().toISOString() });
   await sleep(1100);
   await step("While the job runs, every location is kept once", async () => {
-    await drive(12);
+    await drive(2);
+    await until("2 locations", async () => (await devicePoints()).length >= 2);
+    const early = (await rpc(admin, "admin_get_live_map_v1", {})).vans.find((item) => item.dayId === day.id);
+    must(early.loudspeaker === null, "A loudspeaker that was never on should not be mentioned", JSON.stringify(early.loudspeaker));
+    loudspeaker = true;
+    await drive(10);
     const points = await until("12 locations", async () => { const rows = await devicePoints(); return rows.length >= 12 && rows; });
     must(points.length === 12 && points.every((point) => point.source === "physical_device"), "Expected 12 device locations", JSON.stringify(points.slice(-3)) + points.length);
     const spot = alongLoop(metres);
@@ -240,10 +246,12 @@ try {
     const map = await rpc(admin, "admin_get_live_map_v1", {});
     const van = map.vans.find((item) => item.dayId === day.id);
     must(van?.last?.source === "device" && van.vehicleNumber === vehicle.vehicle_number && van.path.length === 12, "The van is not on the map as expected", JSON.stringify(van));
+    must(van.loudspeaker?.on === true && van.loudspeaker.onSeconds >= 7, "The loudspeaker should be on", JSON.stringify(van.loudspeaker));
     if (!page) return;
     await page.locator(".admin-nav-list button", { hasText: "Live Map" }).click();
     await page.locator(".live-van").waitFor({ timeout: 20000 });
     await page.getByText("Moving, 36 km/h").first().waitFor();
+    await page.getByText("Loudspeaker on").first().waitFor();
     await page.waitForTimeout(2500);
     await page.screenshot({ path: path.join(outDir, "live-map-laptop.png") });
     const pictures = await page.evaluate(() => { const all = [...document.querySelectorAll("img.leaflet-tile")]; return { all: all.length, loaded: all.filter((image) => image.complete && image.naturalWidth > 0).length }; });
@@ -263,10 +271,13 @@ try {
     await sleep(300);
     bridge = createBridge(bridgeSettings);
     await new Promise((resolve) => bridge.server.listen(8090, "0.0.0.0", resolve));
+    loudspeaker = false;
     await drive(4);
     siteIsDown = false;
     const points = await until("22 locations after the break", async () => { const rows = await devicePoints(); return rows.length >= 22 && rows; }, 90);
     must(points.length === 22, "Expected 22 locations, each once", points.length);
+    const result = (await rpc(admin, "admin_get_ad_work_coverage_v1", { p_ad_work_id: day.ad_work_id })).days[0].loudspeaker;
+    must(result?.on === false && result.onSeconds >= 13 && result.onSeconds < result.knownSeconds, "The loudspeaker time is wrong", JSON.stringify(result));
   });
 
   await step("A device that is not ours is turned away by the bridge", async () => {

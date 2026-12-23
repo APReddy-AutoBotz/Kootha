@@ -153,6 +153,7 @@ function DaySummary({ connection, adWorkId, businessName, customerPhone, day, ar
         <div><dt>Distance inside planned areas</dt><dd>{activity.usablePointCount >= 2 && areas.some((area) => area.hasMapPoint) ? formatApproxDistance(activity.approxDistanceInAreasMeters) : "Not recorded"}</dd></div>
         <div><dt>Stops of 10 minutes or more</dt><dd>{activity.usablePointCount >= 2 ? activity.stops.length : "Not recorded"}</dd></div>
         <div><dt>Longest time with no location</dt><dd>{activity.usablePointCount >= 2 ? formatMinutes(activity.longestGapMinutes) : "Not recorded"}</dd></div>
+        {day.loudspeaker && <div><dt>Loudspeaker had power</dt><dd>{formatMinutes(Math.round(day.loudspeaker.onSeconds / 60))}, out of {formatMinutes(Math.round(day.loudspeaker.knownSeconds / 60))} with readings</dd></div>}
         <div><dt>Photos</dt><dd>{day.photosApproved} approved of {day.photosUploaded}</dd></div>
         <div><dt>Alerts</dt><dd>{day.alertCount}</dd></div>
       </dl>

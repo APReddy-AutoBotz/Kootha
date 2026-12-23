@@ -17,8 +17,8 @@ Telemetry receipts and changed-content conflicts enqueue bounded, idempotent eva
 The scheduled Netlify worker calls service-role-only database RPCs. It:
 
 - is disabled unless `M22_RULE_ENGINE_ENABLED=true`;
-- runs once per minute, sweeps first, and drains up to four 200-row queue pages;
-- provides 800 evaluations/minute of theoretical bounded capacity against a 130/minute conservative sustained model (100 expected receipts, 25 sweep signals, and 5 retries), leaving 670/minute headroom;
+- runs every 15 minutes to save hosting credits (it was every minute until December 2026), sweeps first, and drains up to four 200-row queue pages;
+- handles up to 800 evaluations a run, enough for about eight vans reporting every ten seconds; run it more often before adding more vans;
 - has an eight-second server timeout;
 - stops starting queue pages at a 6.5-second soft deadline so cleanup retains time inside the host boundary;
 - returns and logs counts only, with no identifiers, coordinates, customer data, or secrets;

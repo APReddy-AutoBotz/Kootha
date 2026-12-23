@@ -184,7 +184,6 @@ describe("M5 driver and vehicle assignment", () => {
     expect(driverConfig).not.toContain("ACCESS_COARSE_LOCATION");
     expect(driverConfig).not.toContain("ACCESS_BACKGROUND_LOCATION");
     expect(driverConfig).not.toContain("RECORD_AUDIO");
-    expect(driverConfig).not.toContain("CAMERA");
     expect(source).not.toContain("access_background_location");
     expect(source).not.toContain("maps.googleapis");
     expect(source).not.toContain("google maps");

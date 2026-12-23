@@ -96,7 +96,7 @@ export function CustomerReportPanel({ connection, adWorkId, businessName, custom
             <label>Link stays open for
               <select value={validDays} onChange={(event) => setValidDays(event.target.value)}><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option><option value="180">180 days</option></select>
             </label>
-            <label className="checkbox-row"><input type="checkbox" checked={useLocation} disabled={!canIncludeLocation} onChange={(event) => setIncludeLocation(event.target.checked)} /><span>Add areas visited and distance from phone locations</span></label>
+            <label className="checkbox-row"><input type="checkbox" checked={useLocation} disabled={!canIncludeLocation} onChange={(event) => setIncludeLocation(event.target.checked)} /><span>Add areas visited and distance from saved locations</span></label>
           </div>
           {!canIncludeLocation && <p className="form-help">Location results can be added after the Phone Location Proof is reviewed.</p>}
           {photos.length > 0 && (

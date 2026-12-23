@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Maximize2, RefreshCw } from "lucide-react";
+import { Maximize2, RefreshCw, Volume2, VolumeX } from "lucide-react";
 import type { LayerGroup, Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { describeAge, describeVan, splitRouteAtGaps } from "@kootha/shared";
+import { describeAge, describeLoudspeaker, describeVan, splitRouteAtGaps } from "@kootha/shared";
 import type { LiveMap, LiveVan } from "@kootha/shared";
 import { callAdminRpc, errorText } from "./admin-rpc";
 import type { AdminConnection } from "./admin-rpc";
@@ -131,6 +131,7 @@ export function LiveMapView({ connection, onOpenWork }: { connection: AdminConne
             <ul>
               {vans.map((item) => {
                 const about = describeVan(item, now);
+                const speaker = describeLoudspeaker(item, now);
                 return (
                   <li key={item.dayId} className={item.dayId === chosen ? "is-chosen" : ""}>
                     <button type="button" aria-pressed={item.dayId === chosen} onClick={() => choose(item)}>
@@ -138,6 +139,7 @@ export function LiveMapView({ connection, onOpenWork }: { connection: AdminConne
                       <span>{[item.businessName, item.town].filter(Boolean).join(", ")}</span>
                       {item.driverName && <span>Driver: {item.driverName}</span>}
                       <span className={"live-state is-" + about.state}>{about.text}</span>
+                      {speaker && <span className={speaker.on ? "live-speaker is-on" : "live-speaker"}>{speaker.on ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}{speaker.text}</span>}
                       {item.last && <small>{item.last.source === "device" ? "From the GPS device" : "From the driver's phone"}{otherSource(item, now)}</small>}
                     </button>
                     <button className="live-open" type="button" onClick={() => onOpenWork(item.adWorkId)}>Open job</button>

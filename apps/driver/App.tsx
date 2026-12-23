@@ -1636,6 +1636,30 @@ export function App() {
     }
   }
 
+  async function handleTakeProofPhoto() {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+
+    if (!permission.granted) {
+      setWorkMessage("Camera access is needed to take a photo.");
+      return;
+    }
+
+    try {
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: false,
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.75
+      });
+
+      if (!result.canceled) {
+        setProofPhoto(result.assets[0] ?? null);
+        setWorkMessage("");
+      }
+    } catch {
+      setWorkMessage("Could not open the camera. Choose a photo instead.");
+    }
+  }
+
   async function handleChooseProofPhoto() {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
 
@@ -1659,7 +1683,7 @@ export function App() {
 
   async function handleSubmitPhotoProof() {
     if (!currentWork || !proofPhoto) {
-      setWorkMessage("Choose a photo first.");
+      setWorkMessage("Take or choose a photo first.");
       return;
     }
 
@@ -2069,8 +2093,9 @@ export function App() {
                         <MaterialCommunityIcons name="camera-outline" size={27} color="#b83f12" />
                         <Text style={styles.sectionTitle}>{t(driverLabels.uploadPhotoProof)}</Text>
                       </View>
-                      <SecondaryButton label={proofPhoto ? t("Change Photo") : t("Choose Photo")} icon="camera-outline" disabled={isProofSubmitting} onPress={() => void handleChooseProofPhoto()} />
-                      {proofPhoto ? <View style={styles.photoPreviewBox}><Image source={{ uri: proofPhoto.uri }} style={styles.photoPreview} /><Text style={styles.body}>{proofPhoto.fileName || t("Selected photo")}</Text></View> : null}
+                      <SecondaryButton label={proofPhoto ? t("Take Another Photo") : t("Take Photo")} icon="camera-outline" disabled={isProofSubmitting} onPress={() => void handleTakeProofPhoto()} />
+                      <SecondaryButton label={t("Choose Photo")} icon="image-outline" disabled={isProofSubmitting} onPress={() => void handleChooseProofPhoto()} />
+                      {proofPhoto ? <View style={styles.photoPreviewBox}><Image source={{ uri: proofPhoto.uri }} style={styles.photoPreview} /><Text style={styles.body}>{t("Selected photo")}</Text></View> : null}
                       <PrimaryButton label={isProofSubmitting ? t("Sending...") : t(driverLabels.submitProof)} icon="cloud-upload-outline" disabled={!canUploadPhotoProof(currentStatus) || isProofSubmitting || !proofPhoto} onPress={() => void handleSubmitPhotoProof()} />
                     </View>
                     <DriverMessage message={workMessage} t={t} />

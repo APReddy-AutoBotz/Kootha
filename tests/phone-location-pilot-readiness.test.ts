@@ -68,10 +68,10 @@ function fakePoint(
 }
 
 describe("phone location pilot software readiness", () => {
-  it("requests foreground location without unused camera, microphone, or background-location permissions", () => {
+  it("requests foreground location and the camera, without microphone or background-location permissions", () => {
     expect(driverAppConfig.expo.android?.permissions).toContain("android.permission.ACCESS_FINE_LOCATION");
     expect(driverAppConfig.expo.android?.permissions).not.toContain("android.permission.ACCESS_BACKGROUND_LOCATION");
-    expect(driverAppConfig.expo.android?.permissions).not.toContain("android.permission.CAMERA");
+    expect(driverAppConfig.expo.android?.permissions).toContain("android.permission.CAMERA");
     expect(driverAppConfig.expo.android?.permissions).not.toContain("android.permission.RECORD_AUDIO");
 
     const imagePickerPlugin = driverAppConfig.expo.plugins?.find(
@@ -80,7 +80,7 @@ describe("phone location pilot software readiness", () => {
       ),
     );
     expect(imagePickerPlugin?.[1]).toMatchObject({
-      cameraPermission: false,
+      cameraPermission: expect.stringContaining("only when you take a work photo"),
       microphonePermission: false,
     });
   });

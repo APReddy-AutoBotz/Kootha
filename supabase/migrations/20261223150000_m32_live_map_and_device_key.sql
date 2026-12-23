@@ -102,6 +102,90 @@ end;
 $$;
 revoke all on function public.m32_last_usable_point(uuid, text) from public, anon, authenticated;
 
+-- The device's spare input can be wired to the loudspeaker amplifier. "On" means
+-- the amplifier has power. It does not prove that an advertisement is playing.
+alter table public.telemetry_sensor_observations
+  drop constraint telemetry_sensor_observations_metric_check,
+  drop constraint telemetry_sensor_observations_typed_value_check,
+  drop constraint telemetry_sensor_observations_unit_check;
+alter table public.telemetry_sensor_observations
+  add constraint telemetry_sensor_observations_metric_check check (
+    metric in ('fuel_level', 'temperature', 'door_state', 'vibration', 'external_power', 'ignition', 'tamper', 'loudspeaker_power')
+  ),
+  add constraint telemetry_sensor_observations_typed_value_check check (
+    (value_type = 'number' and number_value is not null and boolean_value is null and controlled_text_value is null
+      and metric in ('fuel_level', 'temperature', 'vibration'))
+    or (value_type = 'boolean' and number_value is null and boolean_value is not null and controlled_text_value is null
+      and metric in ('external_power', 'ignition', 'tamper', 'loudspeaker_power'))
+    or (value_type = 'controlled_text' and number_value is null and boolean_value is null
+      and controlled_text_value in ('open', 'closed', 'unknown') and metric = 'door_state')
+  ),
+  add constraint telemetry_sensor_observations_unit_check check (
+    (metric = 'fuel_level' and unit = 'percentage')
+    or (metric = 'temperature' and unit = 'celsius')
+    or (metric = 'door_state' and unit = 'state')
+    or (metric = 'vibration' and unit = 'meters_per_second_squared')
+    or (metric in ('external_power', 'ignition', 'tamper', 'loudspeaker_power') and unit = 'boolean')
+  );
+create index telemetry_sensor_observations_loudspeaker_on_idx
+  on public.telemetry_sensor_observations (gps_device_id)
+  where metric = 'loudspeaker_power' and boolean_value;
+
+-- One day's loudspeaker readings. A device whose input was never on is taken as
+-- not wired, and nothing is said about it. Time is not counted across a gap of
+-- more than ten minutes, as with distance.
+create or replace function public.m32_day_loudspeaker(p_day_id uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = pg_catalog, public
+as $$
+  with readings as (
+    select o.gps_device_id, o.captured_at, o.boolean_value as is_on,
+      extract(epoch from lead(o.captured_at) over (order by o.captured_at, o.id) - o.captured_at) as seconds
+    from public.location_points p
+    join public.telemetry_sensor_observations o on o.telemetry_receipt_id = p.telemetry_receipt_id
+    where p.ad_work_day_id = p_day_id and p.source = 'physical_device' and not p.synthetic and o.metric = 'loudspeaker_power'
+  )
+  select jsonb_build_object(
+    'on', (array_agg(readings.is_on order by readings.captured_at desc))[1],
+    'at', max(readings.captured_at),
+    'onSeconds', coalesce(round(sum(readings.seconds) filter (where readings.is_on and readings.seconds <= 600)), 0),
+    'knownSeconds', coalesce(round(sum(readings.seconds) filter (where readings.seconds <= 600)), 0))
+  from readings
+  having exists (
+    select 1 from public.telemetry_sensor_observations o
+    where o.gps_device_id = any (array_agg(distinct readings.gps_device_id)) and o.metric = 'loudspeaker_power' and o.boolean_value
+  )
+$$;
+revoke all on function public.m32_day_loudspeaker(uuid) from public, anon, authenticated;
+
+-- The job's day results, now with the loudspeaker readings.
+create or replace function public.admin_get_ad_work_coverage_v1(p_ad_work_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  v_coverage jsonb;
+begin
+  if not public.is_admin() then
+    raise exception 'Admin access required' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.ad_works w where w.id = p_ad_work_id) then
+    raise exception 'Ad Work not found' using errcode = 'P0002';
+  end if;
+  v_coverage := public.m31_ad_work_coverage(p_ad_work_id, true);
+  return jsonb_set(v_coverage, '{days}', (
+    select coalesce(jsonb_agg(item || jsonb_build_object('loudspeaker', public.m32_day_loudspeaker((item ->> 'id')::uuid)) order by position), '[]'::jsonb)
+    from jsonb_array_elements(v_coverage -> 'days') with ordinality as listed(item, position)
+  ));
+end;
+$$;
+
 -- Every job that is running or on a break, with where its van was last seen and
 -- the way it went today. Locations exist only for running work, so a van that is
 -- not working never appears here. Admins only; nothing here is for customers.
@@ -183,6 +267,7 @@ begin
         -- Phones report metres a second; device speed is already stored in km an hour.
         'speedKmh', round(greatest(0, case when v_family = 'phone' then v_last.speed * 3.6 else v_last.speed end)),
         'heading', v_last.heading) end,
+      'loudspeaker', public.m32_day_loudspeaker(v_day.day_id),
       'path', v_path,
       'areas', v_areas
     );
