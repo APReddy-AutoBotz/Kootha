@@ -130,7 +130,6 @@ describe("M17 real device pilot blocker remediation", () => {
     expect(driverConfig).not.toContain("ACCESS_BACKGROUND_LOCATION");
     expect(codeSource).not.toContain("requestbackgroundpermissionsasync");
     expect(codeSource).not.toContain("startlocationupdatesasync");
-    expect(codeSource).not.toContain("expo-task-manager");
     expect(codeSource).not.toContain("maps.googleapis");
     expect(codeSource).not.toContain("google.maps");
     expect(codeSource).not.toContain("mapbox");

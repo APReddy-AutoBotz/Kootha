@@ -77,6 +77,8 @@ function harness() {
     markLocationPermissionMissingOnDevice: vi.fn(),
     toFiniteLocationValue: (value: number | null) => value,
     createClientPointId: () => "fake-point",
+    lastLocationSavedAt: { current: 0 },
+    toBufferedLocationPoint: (position: { timestamp: number }) => ({ client_point_id: "fake-point", captured_at: new Date(position.timestamp).toISOString(), accuracy: 5 }),
     getLocationQualityFromAccuracy: () => "good",
     recordMobileLocationPoint: vi.fn().mockRejectedValue(new TypeError("offline")),
     saveBufferedLocationPoint: vi.fn().mockResolvedValue(undefined),
@@ -89,7 +91,7 @@ function harness() {
   const run = new Function(...Object.keys(deps), handlerJs + "\nreturn { " + handlerNames.join(",") + " };")(
     ...Object.values(deps),
   ) as {
-    recordCurrentLocationPoint: (sessionId: string) => Promise<boolean>;
+    recordCurrentLocationPoint: (sessionId: string, showMessage?: boolean, status?: string, position?: unknown) => Promise<boolean>;
     handleStartLocationProof: () => Promise<void>;
   };
   return { deps, state, run };
@@ -142,6 +144,25 @@ describe("phone capture cancellation across asynchronous storage", () => {
     } finally {
       nowSpy.mockRestore();
     }
+  });
+
+  it("keeps a place that arrives while the one before is still being sent", async () => {
+    const { deps, run } = harness();
+    deps.refreshActiveLocationAuthorization.mockImplementationOnce(() => new Promise(() => undefined));
+    void run.recordCurrentLocationPoint("fake-session");
+    await Promise.resolve();
+    const position = { timestamp: Date.now(), coords: {} };
+    expect(await run.recordCurrentLocationPoint("fake-session", false, "running", position)).toBe(false);
+    expect(deps.saveBufferedLocationPoint).toHaveBeenCalledOnce();
+    expect(await run.recordCurrentLocationPoint("fake-session", false, "paused", position)).toBe(false);
+    expect(deps.saveBufferedLocationPoint).toHaveBeenCalledOnce();
+  });
+
+  it("saves the place the phone service hands over without asking the phone again", async () => {
+    const { deps, run } = harness();
+    await run.recordCurrentLocationPoint("fake-session", false, "running", { timestamp: Date.now(), coords: { accuracy: 5 } });
+    expect(deps.Location.getCurrentPositionAsync).not.toHaveBeenCalled();
+    expect(deps.recordMobileLocationPoint).toHaveBeenCalledOnce();
   });
 
   it("retains offline saving and pending counts for a still-authorized capture", async () => {

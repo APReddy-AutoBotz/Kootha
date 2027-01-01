@@ -81,6 +81,8 @@ const telugu: Record<string, string> = {
   "Location proof starts when you start work and stops when you end work": "పని ప్రారంభించినప్పుడు లొకేషన్ ఆధారం మొదలవుతుంది, పని ముగించినప్పుడు ఆగిపోతుంది",
   "waiting to sync": "పంపాల్సి ఉంది",
   "Synced": "అన్నీ పంపాం",
+  "It continues while you use other apps or lock the phone": "మీరు వేరే యాప్‌లు వాడినా, ఫోన్ లాక్ చేసినా లొకేషన్ కొనసాగుతుంది",
+  "It stops when you close the app": "యాప్ మూసినప్పుడు ఆగుతుంది",
   "Syncing Location Proof": "లొకేషన్ ఆధారం పంపుతోంది",
   "Location Synced": "లొకేషన్ పంపాం",
   "Location Saved Offline": "ఇంటర్నెట్ లేదు. లొకేషన్ ఫోన్‌లో సేవ్ అయింది",
