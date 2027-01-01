@@ -89,7 +89,6 @@ describe("M2 admin lead management", () => {
     expect(driverConfig).not.toContain("ACCESS_COARSE_LOCATION");
     expect(driverConfig).not.toContain("ACCESS_BACKGROUND_LOCATION");
     expect(driverConfig).not.toContain("RECORD_AUDIO");
-    expect(driverConfig).not.toContain("CAMERA");
     expect(webSource).not.toContain("maps.googleapis");
     expect(webSource).not.toContain("google maps");
     expect(webSource).not.toContain("mapbox");

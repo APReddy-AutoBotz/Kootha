@@ -39,10 +39,10 @@ describe("customer report page", () => {
     expect(renderToStaticMarkup(<CustomerReportDocument report={report} locale="te" />)).toContain("Fake &lt;Shop&gt;");
   });
 
-  it("allows photo previews from storage in the site's security policy, and nothing wider", () => {
+  it("allows photo previews from storage and the admin map's pictures in the site's security policy, and nothing wider", () => {
     const policy = /Content-Security-Policy = "([^"]+)"/.exec(readFileSync("netlify.toml", "utf8"))![1];
     const images = policy.split(";").map((part) => part.trim()).find((part) => part.startsWith("img-src"));
-    expect(images).toBe("img-src 'self' data: blob: https://*.supabase.co");
+    expect(images).toBe("img-src 'self' data: blob: https://*.supabase.co https://tile.openstreetmap.org");
     expect(policy).toContain("script-src 'self' https://challenges.cloudflare.com;");
   });
 });

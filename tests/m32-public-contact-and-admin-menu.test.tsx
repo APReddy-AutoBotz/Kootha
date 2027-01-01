@@ -57,7 +57,18 @@ describe("admin menu", () => {
     const daily = items("dailyNavItems");
     const more = items("moreNavItems");
     expect([...daily, ...more].sort()).toEqual(views.sort());
-    expect(daily).toEqual(expect.arrayContaining(["devices", "trackingHealth"]));
+    expect(daily).toEqual(expect.arrayContaining(["liveMap", "devices"]));
     expect(daily).toHaveLength(10);
+  });
+});
+
+describe("the map", () => {
+  it("is only in the admin pages, and only from OpenStreetMap", () => {
+    const publicSide = ["apps/web/src/PublicWebsite.tsx", "apps/web/src/CustomerReportPage.tsx", "apps/driver/App.tsx", "apps/driver/package.json"].map((file) => readFileSync(file, "utf8")).join("\n").toLowerCase();
+    expect(publicSide).not.toContain("leaflet");
+    expect(publicSide).not.toContain("openstreetmap");
+    const map = readFileSync("apps/web/src/admin-live-map.tsx", "utf8");
+    expect(map).toContain("OpenStreetMap</a> contributors");
+    expect(map).not.toMatch(/google|mapbox/i);
   });
 });

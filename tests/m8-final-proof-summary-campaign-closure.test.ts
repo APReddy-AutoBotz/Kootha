@@ -133,7 +133,9 @@ describe("M8 final proof summary and campaign closure", () => {
     });
 
     expect(waiting.warnings).toContain("Proof is waiting for review.");
-    expect(missing.warnings).toContain("Missing Proof.");
+    expect(missing.warnings).toContain("No photos were added. You can close the work without them.");
+    expect(missing.blockingWarnings).toEqual([]);
+    expect(missing.canClose).toBe(true);
   });
 
   it("uses approved proof in the final summary and excludes rejected proof as customer-approved", () => {
@@ -222,7 +224,6 @@ describe("M8 final proof summary and campaign closure", () => {
     expect(source).not.toContain("maps.googleapis");
     expect(source).not.toContain("google maps");
     expect(source).not.toContain("mapbox");
-    expect(source).not.toContain("leaflet");
     expect(m8Migration).not.toContain("tracking_sessions");
     expect(m8Migration).not.toContain("location_points");
     expect(source).not.toContain("stripe");

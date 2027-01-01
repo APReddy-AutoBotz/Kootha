@@ -42,5 +42,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with: { version: 3.1.0 }
+      # The runner may hand one of these ports to another program first.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - run: supabase start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor
       - run: supabase test db

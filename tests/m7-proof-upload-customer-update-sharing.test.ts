@@ -130,25 +130,24 @@ describe("M7 proof upload and customer update sharing", () => {
     expect(Object.values(businessLabels.admin)).toEqual(expect.arrayContaining(["Proof Uploads", "Copy Message", "Mark as Shared", "Customer Update"]));
   });
 
-  it("adds driver photo proof upload without camera, audio, GPS, or maps", () => {
+  it("adds driver photo proof upload from the camera or gallery, without audio, GPS, or maps", () => {
     const source = (driverAppSource + "\n" + webAdminSource + "\n" + packageJson + "\n" + webPackageJson + "\n" + driverPackageJson + "\n" + m7Migration).toLowerCase();
 
     expect(driverPackageJson).toContain("expo-image-picker");
     expect(driverAppSource).toContain("requestMediaLibraryPermissionsAsync");
     expect(driverAppSource).toContain("launchImageLibraryAsync");
-    expect(driverAppSource).not.toContain("launchCameraAsync");
+    expect(driverAppSource).toContain("launchCameraAsync");
+    expect(driverConfig).toContain("android.permission.CAMERA");
     expect(driverAppSource).toContain("request_driver_proof_upload");
     expect(driverAppSource).toContain("complete_driver_proof_upload");
     expect(driverAppSource).toContain("/storage/v1/object/");
     expect(driverConfig).toContain("android.permission.READ_MEDIA_IMAGES");
     expect(driverConfig).not.toContain("ACCESS_COARSE_LOCATION");
     expect(driverConfig).not.toContain("ACCESS_BACKGROUND_LOCATION");
-    expect(driverConfig).not.toContain("CAMERA");
     expect(driverConfig).not.toContain("RECORD_AUDIO");
     expect(source).not.toContain("maps.googleapis");
     expect(source).not.toContain("google maps");
     expect(source).not.toContain("mapbox");
-    expect(source).not.toContain("leaflet");
     expect(source).not.toContain("expo-camera");
     expect(source).not.toContain("expo-av");
   });

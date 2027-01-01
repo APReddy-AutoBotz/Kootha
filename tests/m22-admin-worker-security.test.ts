@@ -5,7 +5,8 @@ import {
   M22RuleWorkerRuntime,
   M22_RULE_QUEUE_BATCH_SIZE,
   M22_RULE_QUEUE_MAX_ITERATIONS,
-  M22_RULE_THEORETICAL_CAPACITY_PER_MINUTE,
+  M22_RULE_THEORETICAL_CAPACITY_PER_RUN,
+  M22_RULE_WORKER_RUN_EVERY_MINUTES,
   M22_RULE_WORKER_TIMEOUT_MS,
   runM22RuleWorker,
 } from "../netlify/functions/_m22/rule-worker";
@@ -28,12 +29,12 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe("M22 worker v1 contract and capacity", () => {
   it("keeps the scheduled worker private, disabled by default, and inside the 8 second boundary", () => {
     expect(workerSource).toContain('process.env.M22_RULE_ENGINE_ENABLED !== "true"');
-    expect(workerSource).toContain('schedule: "* * * * *"');
+    expect(workerSource).toContain('schedule: "*/15 * * * *"');
     expect(workerSource).not.toContain("path:");
     expect(M22_RULE_WORKER_TIMEOUT_MS).toBe(8_000);
     expect(M22_RULE_QUEUE_BATCH_SIZE).toBe(200);
     expect(M22_RULE_QUEUE_MAX_ITERATIONS).toBe(4);
-    expect(M22_RULE_THEORETICAL_CAPACITY_PER_MINUTE).toBe(800);
+    expect(M22_RULE_THEORETICAL_CAPACITY_PER_RUN).toBe(800);
   });
 
   it("consumes the exact SQL response shapes, sweeps first, and reports retry activity as partial failure", async () => {
@@ -77,25 +78,12 @@ describe("M22 worker v1 contract and capacity", () => {
     )).rejects.toThrow(/contract_invalid/);
   });
 
-  it("models sustained load, sweep overhead, retry rows, a 10x burst, and one interrupted invocation", () => {
-    const capacity = M22_RULE_THEORETICAL_CAPACITY_PER_MINUTE;
-    const sustainedPerMinute = 100 + 25 + 5;
-    let backlog = 0; let oldestAgeMinutes = 0;
-    for (let minute = 0; minute < 60; minute += 1) {
-      backlog += sustainedPerMinute;
-      backlog = Math.max(0, backlog - capacity);
-      oldestAgeMinutes = backlog === 0 ? 0 : oldestAgeMinutes + 1;
-    }
+  it("keeps up with eight vans reporting every ten seconds, and catches up after a missed run", () => {
+    const perRun = (vans: number) => vans * 6 * M22_RULE_WORKER_RUN_EVERY_MINUTES;
+    expect(perRun(8)).toBeLessThan(M22_RULE_THEORETICAL_CAPACITY_PER_RUN);
+    let backlog = perRun(4) * 2; // one run was missed
+    backlog = Math.max(0, backlog - M22_RULE_THEORETICAL_CAPACITY_PER_RUN);
     expect(backlog).toBe(0);
-    backlog += 1_000 + 25 + 100;
-    backlog = Math.max(0, backlog - capacity);
-    expect(backlog).toBe(325);
-    backlog += sustainedPerMinute; oldestAgeMinutes += 1; // interrupted worker
-    backlog += sustainedPerMinute; oldestAgeMinutes += 1;
-    backlog = Math.max(0, backlog - capacity);
-    expect(backlog).toBe(0);
-    expect(oldestAgeMinutes).toBeLessThanOrEqual(2);
-    expect(capacity - sustainedPerMinute).toBe(670);
   });
 });
 

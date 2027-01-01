@@ -130,11 +130,9 @@ describe("M10 mobile GPS reliability and offline buffer", () => {
     expect(driverConfig).not.toContain("ACCESS_BACKGROUND_LOCATION");
     expect(source).not.toContain("requestbackgroundpermissionsasync");
     expect(source).not.toContain("startlocationupdatesasync");
-    expect(source).not.toContain("expo-task-manager");
     expect(source).not.toContain("maps.googleapis");
     expect(source).not.toContain("google maps");
     expect(source).not.toContain("mapbox");
-    expect(source).not.toContain("leaflet");
     expect(source).not.toContain("gps_device_ingest");
     expect(source).not.toContain("stripe");
     expect(source).not.toContain("razorpay");

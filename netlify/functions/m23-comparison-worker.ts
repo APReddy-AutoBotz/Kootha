@@ -24,4 +24,4 @@ export default async function handler(): Promise<Response> {
   }
 }
 
-export const config = { schedule: "* * * * *" };
+export const config = { schedule: "*/15 * * * *" };

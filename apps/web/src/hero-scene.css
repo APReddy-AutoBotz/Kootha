@@ -81,7 +81,7 @@
 .hero-controls button:focus-visible { outline: 3px solid #fffdf8; outline-offset: 2px; }
 
 /* On a phone or small tablet the words come first and the van gets its own space below them. */
-@media (max-width: 900px) {
+@media (max-width: 1160px) {
   .kootha-public-page .kootha-hero {
     --van-scene-height: min(82vw, 480px);
     display: grid;

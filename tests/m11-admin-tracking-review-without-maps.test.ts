@@ -144,11 +144,9 @@ describe("M11 admin tracking review without maps", () => {
     expect(driverConfig).not.toContain("ACCESS_BACKGROUND_LOCATION");
     expect(source).not.toContain("requestbackgroundpermissionsasync");
     expect(source).not.toContain("startlocationupdatesasync");
-    expect(source).not.toContain("expo-task-manager");
     expect(source).not.toContain("maps.googleapis");
     expect(source).not.toContain("google.maps");
     expect(source).not.toContain("mapbox");
-    expect(source).not.toContain("leaflet");
     expect(source).not.toContain("gps_device_ingest");
     expect(source).not.toContain("public_location_access");
     expect(source).not.toContain("customer_live_tracking_link");

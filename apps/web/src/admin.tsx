@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "./admin-workflow.css";
 import "./admin-m31.css";
 import type { FormEvent, ReactNode } from "react";
-import { Activity, BellRing, BrainCircuit, CheckCircle2, ChevronUp, ClipboardCheck, Cpu, Download, FileClock, Globe2, Inbox, LayoutDashboard, LogOut, MapPin, Megaphone, MoreHorizontal, Plus, RefreshCw, Truck, UserRoundCheck, Users } from "lucide-react";
+import { Activity, BellRing, BrainCircuit, CheckCircle2, ChevronUp, ClipboardCheck, Cpu, Download, FileClock, Globe2, Inbox, LayoutDashboard, LogOut, Map as MapIcon, MapPin, Megaphone, MoreHorizontal, Plus, RefreshCw, Truck, UserRoundCheck, Users } from "lucide-react";
 import {
   adWorkAssignmentStatusOptions,
   adWorkExecutionDayStatusOptions,
@@ -89,7 +89,11 @@ import { OperationsAuditWorkbench, OperationsExportView } from "./admin-operatio
 import { CommercialScheduleWorkbench } from "./admin-commercial";
 import { PlannedAreasPicker, WorkCoveragePanel, WriteCustomerUpdate } from "./admin-coverage";
 import { CustomersView } from "./admin-customers";
+import { callAdminRpc } from "./admin-rpc";
+import { DeviceConnectPanel } from "./admin-device-connect";
+import { AddDriver, DriverReportingPanel, VehicleDeviceNote } from "./admin-driver-reporting";
 import { AddEnquiryForm } from "./admin-enquiry";
+import { LiveMapView } from "./admin-live-map";
 import type { EnquiryPrefill } from "./admin-enquiry";
 import { TownsAreasView } from "./admin-places";
 import { CustomerReportPanel } from "./admin-report";
@@ -300,7 +304,7 @@ type AreaRecord = {
   active: boolean;
 };
 
-type AdminView = "enquiries" | "adWorks" | "customers" | "places" | "driverApplications" | "drivers" | "vehicles" | "devices" | "trackingHealth" | "alerts" | "intelligence" | "commercial" | "operations" | "audit" | "dashboard";
+type AdminView = "liveMap" | "enquiries" | "adWorks" | "customers" | "places" | "driverApplications" | "drivers" | "vehicles" | "devices" | "trackingHealth" | "alerts" | "intelligence" | "commercial" | "operations" | "audit" | "dashboard";
 type AdWorkWorkflowStep = "plan" | "assign" | "release" | "proof" | "close";
 
 type AdminFilters = {
@@ -3450,6 +3454,7 @@ function DriversView({ config, session }: { config: SupabaseConfig; session: Aut
           <h2 id="driver-list-title">Drivers</h2>
           <span>{filteredDrivers.length} shown</span>
         </div>
+        <AddDriver connection={{ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken }} onAdded={async (id) => { await loadDrivers(); setSelectedId(id); setMessage("Driver added."); }} />
         <div className="admin-filter-grid" aria-label="Driver filters">
           <label>
             Search
@@ -3971,12 +3976,14 @@ function AdWorkAssignmentPanel({
   config,
   session,
   adWork,
-  dayDrafts
+  dayDrafts,
+  onSaved
 }: {
   config: SupabaseConfig;
   session: AuthSession;
   adWork: AdWorkRecord;
   dayDrafts: DayDraft[];
+  onSaved: () => Promise<void>;
 }) {
   const [drivers, setDrivers] = useState<DriverRecord[]>([]);
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([]);
@@ -4039,6 +4046,7 @@ function AdWorkAssignmentPanel({
     try {
       const result = await saveAdWorkAssignment(config, session, adWork.id, draft, readiness.warnings);
       await loadAssignmentData();
+      await onSaved();
       setMessage(result[0]?.result_message ?? "Assignment saved.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not save assignment.");
@@ -4735,7 +4743,7 @@ function AdminFinalProofSummaryPanel({
       businessName={adWork.business_name || adWork.title}
       customerPhone={adWork.customer_phone}
       closed={isClosed}
-      canIncludeLocation={locationProofStatus === "reviewed_by_team"}
+      canIncludeLocation={locationProofStatus === "reviewed_by_team" || (!adWork.mobile_location_proof_required && locationProofPoints.some((point) => point.source === "physical_device"))}
       photos={approvedProofRecords.map((proof) => ({
         id: proof.id,
         caption: proof.area_place_name || "Work photo",
@@ -5690,17 +5698,13 @@ function AdminManagedExecutionPanel({ config, session, adWork, dayDrafts, onUpda
   const [proofArea, setProofArea] = useState("");
   const [proofNote, setProofNote] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
+  const connection = { url: config.url, anonKey: config.anonKey, accessToken: session.accessToken };
 
   async function handleAction(dayId: string, action: "start" | "complete" | "report_issue") {
     setSavingKey(dayId + action);
     setMessage("");
     try {
-      const response = await adminFetch(config, session, config.url + "/rest/v1/rpc/admin_update_ad_work_day", {
-        method: "POST",
-        headers: createHeaders(config, session.accessToken, true),
-        body: JSON.stringify({ p_ad_work_day_id: dayId, p_action: action, p_note: note.trim() || null })
-      });
-      if (!response.ok) throw new Error("Could not update this work day.");
+      await callAdminRpc(connection, "admin_update_ad_work_day", { p_ad_work_day_id: dayId, p_action: action, p_note: note.trim() || null });
       setNote("");
       setMessage(action === "start" ? "Work started." : action === "complete" ? "Work completed." : "Issue recorded.");
       await onUpdated();
@@ -5755,9 +5759,10 @@ function AdminManagedExecutionPanel({ config, session, adWork, dayDrafts, onUpda
   return (
     <section className="form-section" aria-labelledby="team-execution-title">
       <div className="panel-heading">
-        <div><h3 id="team-execution-title">Team-managed work</h3><p>No driver app or Work Code is needed.</p></div>
+        <div><h3 id="team-execution-title">Team-managed work</h3><p>{adWork.driver_required ? "No driver app or Work Code is needed. When the driver calls, press Start work. Press Complete work when he finishes." : "No driver app or Work Code is needed."}</p></div>
         <span className="status-pill">{adWork.execution_overall_status.replace(/_/g, " ")}</span>
       </div>
+      {adWork.vehicle_required && adWork.execution_overall_status !== "completed" && <VehicleDeviceNote connection={connection} adWorkId={adWork.id} />}
       {message && <p className="form-status admin-message" role="status">{message}</p>}
       <label>Work note (optional)<textarea value={note} maxLength={800} onChange={(event) => setNote(event.target.value)} placeholder="Completion detail or issue note" /></label>
       <div className="managed-day-list">
@@ -5772,7 +5777,7 @@ function AdminManagedExecutionPanel({ config, session, adWork, dayDrafts, onUpda
                 <>
                   {isRunning && adWork.photo_proof_needed && (
                     <details className="admin-proof-capture">
-                      <summary>Add proof photo</summary>
+                      <summary>Add a photo (optional)</summary>
                       <div className="admin-form-grid">
                         <label>Proof type<select value={proofType} onChange={(event) => setProofType(event.target.value as ExecutionProofNoteType)}>{executionProofNoteTypeOptions.map((option) => <option key={option} value={option}>{getExecutionProofNoteTypeLabel(option)}</option>)}</select></label>
                         {adWork.areas_required && <label>Area or place<input value={proofArea} maxLength={160} onChange={(event) => setProofArea(event.target.value)} /></label>}
@@ -5784,7 +5789,8 @@ function AdminManagedExecutionPanel({ config, session, adWork, dayDrafts, onUpda
                   )}
                   <div className="admin-action-row">
                     {(day.executionStatus === "planned" || day.executionStatus === "ready") && <button className="primary-button" type="button" disabled={Boolean(savingKey)} onClick={() => void handleAction(day.id, "start")}>Start work</button>}
-                    {isRunning && <button className="primary-button" type="button" disabled={Boolean(savingKey)} onClick={() => void handleAction(day.id, "complete")}>Complete work</button>}
+                    {(day.executionStatus === "on_break" || day.executionStatus === "issue_reported") && <button className="primary-button" type="button" disabled={Boolean(savingKey)} onClick={() => void handleAction(day.id, "start")}>Continue work</button>}
+                    {isRunning && <button className={day.executionStatus === "running" ? "primary-button" : "secondary-button"} type="button" disabled={Boolean(savingKey)} onClick={() => void handleAction(day.id, "complete")}>Complete work</button>}
                     {day.executionStatus !== "completed" && <button className="secondary-button" type="button" disabled={Boolean(savingKey)} onClick={() => void handleAction(day.id, "report_issue")}>Report issue</button>}
                   </div>
                 </>
@@ -5987,7 +5993,7 @@ function DeviceRegistryView({ config, session }: { config: SupabaseConfig; sessi
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [identity, setIdentity] = useState({
-    deviceCode: "", vendor: "", model: "", connectionProfile: "other",
+    deviceCode: "", vendor: "", model: "", connectionProfile: "generic_http",
     serialNumber: "", imei: "", vendorIdentifier: "", custodianDriverId: "",
     simProvider: "", firmwareVersion: "", adminNote: ""
   });
@@ -6210,7 +6216,7 @@ function DeviceRegistryView({ config, session }: { config: SupabaseConfig; sessi
     } else {
       await callDeviceRpc("admin_register_gps_device", body, "Device registered.");
       setShowRegistration(false);
-      setIdentity({ deviceCode: "", vendor: "", model: "", connectionProfile: "other", serialNumber: "", imei: "", vendorIdentifier: "", custodianDriverId: "", simProvider: "", firmwareVersion: "", adminNote: "" });
+      setIdentity({ deviceCode: "", vendor: "", model: "", connectionProfile: "generic_http", serialNumber: "", imei: "", vendorIdentifier: "", custodianDriverId: "", simProvider: "", firmwareVersion: "", adminNote: "" });
     }
   }
 
@@ -6279,7 +6285,7 @@ function DeviceRegistryView({ config, session }: { config: SupabaseConfig; sessi
 
   return <section className="device-registry" aria-labelledby="device-registry-title">
     <div className="panel-heading">
-      <div><h2 id="device-registry-title">Device Registry</h2><p>Admin-only physical device identity, vehicle links, installation, and lifecycle history.</p></div>
+      <div><h2 id="device-registry-title">All devices</h2><p>Register a device, then connect it to its vehicle.</p></div>
       <button className="primary-button" type="button" onClick={() => { setEditing(false); setShowRegistration((value) => !value); }}>Register Device</button>
     </div>
     {error && <p className="form-alert admin-message" role="alert">{error}</p>}
@@ -6291,7 +6297,7 @@ function DeviceRegistryView({ config, session }: { config: SupabaseConfig; sessi
         <label>Device code<input value={identity.deviceCode} disabled={hardwareIdentityLocked} onChange={(event) => setIdentity({ ...identity, deviceCode: event.target.value })} required /></label>
         <label>Vendor<input value={identity.vendor} required disabled={hardwareIdentityLocked} onChange={(event) => setIdentity({ ...identity, vendor: event.target.value })} /></label>
         <label>Model<input value={identity.model} required disabled={hardwareIdentityLocked} onChange={(event) => setIdentity({ ...identity, model: event.target.value })} /></label>
-        <label>Connection profile<select value={identity.connectionProfile} disabled={hardwareIdentityLocked} onChange={(event) => setIdentity({ ...identity, connectionProfile: event.target.value })}><option value="other">Not selected</option><option value="vendor_cloud">Vendor managed</option><option value="generic_http">Generic secure web (future setup)</option></select></label>
+        <label>Connection<select value={identity.connectionProfile} disabled={hardwareIdentityLocked} onChange={(event) => setIdentity({ ...identity, connectionProfile: event.target.value })}><option value="other">Not selected</option><option value="vendor_cloud">Vendor managed</option><option value="generic_http">Kootha gateway</option></select></label>
         <label>Serial number<input value={identity.serialNumber} disabled={hardwareIdentityLocked} onChange={(event) => setIdentity({ ...identity, serialNumber: event.target.value })} /></label>
         <label>IMEI<input value={identity.imei} disabled={hardwareIdentityLocked} onChange={(event) => setIdentity({ ...identity, imei: event.target.value })} /></label>
         <label>Vendor device ID<input value={identity.vendorIdentifier} disabled={hardwareIdentityLocked} onChange={(event) => setIdentity({ ...identity, vendorIdentifier: event.target.value })} /></label>
@@ -6305,12 +6311,14 @@ function DeviceRegistryView({ config, session }: { config: SupabaseConfig; sessi
     <div className="admin-filter-grid device-filters" aria-label="Device filters">
       <label>Search<input value={search} placeholder="Code, identifier, vehicle" onChange={(event) => setSearch(event.target.value)} /></label>
       <label>Device Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All statuses</option>{gpsDeviceStatusOptions.map((status) => <option value={status} key={status}>{getGpsDeviceStatusLabel(status)}</option>)}</select></label>
+      <details className="filter-date-options"><summary>More filters</summary><div className="form-grid">
       <label>Vendor<select value={vendorFilter} onChange={(event) => setVendorFilter(event.target.value)}><option value="all">All vendors</option>{vendors.map((vendor) => <option key={vendor}>{vendor}</option>)}</select></label>
       <label>Model<select value={modelFilter} onChange={(event) => setModelFilter(event.target.value)}><option value="all">All models</option>{models.map((model) => <option key={model}>{model}</option>)}</select></label>
       <label>Vehicle<select value={vehicleFilter} onChange={(event) => setVehicleFilter(event.target.value)}><option value="all">All vehicles</option>{vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.vehicle_number}</option>)}</select></label>
       <label>Installation<select value={installationFilter} onChange={(event) => setInstallationFilter(event.target.value)}><option value="all">All states</option>{gpsDeviceInstallationStatusOptions.map((status) => <option value={status} key={status}>{status.replaceAll("_", " ")}</option>)}</select></label>
       <label>Linked Vehicle<select value={linkFilter} onChange={(event) => setLinkFilter(event.target.value)}><option value="all">All</option><option value="linked">Linked</option><option value="unlinked">Unlinked</option></select></label>
       <label>GPS readiness<select value={gpsFilter} onChange={(event) => setGpsFilter(event.target.value)}><option value="all">All</option><option value="ready">Ready</option><option value="degraded">Degraded</option><option value="unavailable">Unavailable</option><option value="unknown">Unknown</option></select></label>
+      </div></details>
     </div>
     <div className="device-registry-layout">
       <section className="lead-list-panel">
@@ -6326,7 +6334,7 @@ function DeviceRegistryView({ config, session }: { config: SupabaseConfig; sessi
   setSelectedId(device.id);
 }}>
             <span><strong>{device.device_code}</strong><small>{[device.vendor, device.model].filter(Boolean).join(" · ") || "Vendor/model not recorded"}</small></span>
-            <span><small>{maskDeviceIdentifier(device.imei || device.serial_number || device.vendor_device_identifier)} · {vehicleLabel(link?.vehicle_id)}</small><small>Installation: {device.installation_state?.replaceAll("_", " ") ?? "unknown"} · GPS: {device.gps_readiness ?? "unknown"}</small><small>Heartbeat: {formatTime(device.last_heartbeat_at)}</small><small>Last Update: {formatTime(device.last_telemetry_at)} · Updated: {formatTime(device.updated_at)}</small></span>
+            <span><small>{vehicleLabel(link?.vehicle_id)}</small><small>{device.last_heartbeat_at ? "Last heard " + formatTime(device.last_heartbeat_at) : "Not heard yet"}</small></span>
             <span className="status-pill">{getGpsDeviceStatusLabel(device.status)}</span>
           </button>;
         })}{filtered.length === 0 && <p className="empty-state">No devices match these filters.</p>}</div>
@@ -6334,21 +6342,57 @@ function DeviceRegistryView({ config, session }: { config: SupabaseConfig; sessi
       <section className="lead-detail-panel device-detail" aria-labelledby="device-detail-title">
         {!selected ? <p className="empty-state">Select a device to view Device Detail.</p> : <>
           <div className="panel-heading"><div><h3 id="device-detail-title">Device Detail</h3><p>{selected.device_code}</p></div><button className="secondary-button" type="button" disabled={selected.status === "retired"} onClick={() => { setEditing(true); setShowRegistration(true); }}>Edit Device</button></div>
-          <dl className="detail-grid">
+          <DeviceConnectPanel
+            key={selected.id}
+            connection={{ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken }}
+            device={selected}
+            linkedVehicle={currentLink?.vehicle_id ?? null}
+            hasKey={selectedCredentials.some((entry) => entry.status === "active")}
+            vehicles={vehicles}
+            onChanged={loadRegistry}
+          />
+          <dl className="lead-detail-grid">
             <div><dt>Device Status</dt><dd>{getGpsDeviceStatusLabel(selected.status)}</dd></div>
-            <p className="form-help">Active is an operational registry state, not proof readiness. Proof readiness is decided server-side and also requires verified credential material.</p>
             <div><dt>Installation</dt><dd>{selected.installation_state?.replaceAll("_", " ") ?? "Not recorded"}</dd></div>
             <div><dt>Linked Vehicle</dt><dd>{currentVehicle?.vehicle_number ?? "Unlinked"}</dd></div>
             <div><dt>City/town</dt><dd>{currentVehicle?.city ?? "Not recorded"}</dd></div>
             <div><dt>Vendor / model</dt><dd>{[selected.vendor, selected.model].filter(Boolean).join(" / ") || "Not recorded"}</dd></div>
             <div><dt>Serial / IMEI</dt><dd>{maskDeviceIdentifier(selected.serial_number || selected.imei)}</dd></div>
-            <div><dt>Adapter / protocol</dt><dd>{selected.adapter_type === "vendor_cloud" ? "Vendor managed" : selected.adapter_type === "generic_http" ? "Generic secure web (future setup)" : "Not selected"}</dd></div>
+            <div><dt>Adapter / protocol</dt><dd>{selected.adapter_type === "vendor_cloud" ? "Vendor managed" : selected.adapter_type === "generic_http" ? "Kootha gateway" : "Not selected"}</dd></div>
             <div><dt>GPS / GSM readiness</dt><dd>{selected.gps_readiness ?? "unknown"} / {selected.gsm_readiness ?? "unknown"}</dd></div>
             <div><dt>Power / battery</dt><dd>{selected.external_power_status?.replaceAll("_", " ") ?? "unknown"}{selected.battery_status == null ? "" : ` / ${selected.battery_status}`}</dd></div>
             <div><dt>Last Heartbeat</dt><dd>{formatTime(selected.last_heartbeat_at)}</dd></div>
             <div><dt>Last Update</dt><dd>{formatTime(selected.last_telemetry_at)}</dd></div>
             <div><dt>Updated</dt><dd>{formatTime(selected.updated_at)}</dd></div>
           </dl>
+          {selected.admin_note && <p className="quiet-note"><strong>Admin note:</strong> {selected.admin_note}</p>}
+          <fieldset className="form-section device-actions" disabled={busy || selected.status === "retired"}><legend>Admin actions</legend>
+            <div className="admin-filter-grid">
+              <label>Vehicle<select value={operation.vehicleId} onChange={(event) => setOperation({ ...operation, vehicleId: event.target.value })}><option value="">Select vehicle</option>{vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.vehicle_number}</option>)}</select></label>
+              <label>Effective time<input type="datetime-local" value={operation.effectiveAt} onChange={(event) => setOperation({ ...operation, effectiveAt: event.target.value })} /></label>
+              <label>Replacement Device<select value={operation.replacementDeviceId} onChange={(event) => setOperation({ ...operation, replacementDeviceId: event.target.value })}><option value="">Select replacement</option>{replacementCandidates.map((device) => <option value={device.id} key={device.id}>{device.device_code}</option>)}</select></label>
+            </div>
+            <label>Reason<textarea value={operation.reason} onChange={(event) => setOperation({ ...operation, reason: event.target.value })} maxLength={500} placeholder="Required for high-impact actions" /></label>
+            <label>Safe note<textarea value={operation.note} onChange={(event) => setOperation({ ...operation, note: event.target.value })} maxLength={500} /></label>
+            <div className="device-action-buttons">
+              <button type="button" onClick={() => void linkVehicle()} disabled={busy}>{currentLink ? "Reassign Vehicle" : "Link Vehicle"}</button>
+              <button type="button" onClick={() => void removeVehicle()} disabled={busy || !currentLink}>Remove from Vehicle</button>
+              <button type="button" onClick={() => void recordInstallation()} disabled={busy}>Record Installation</button>
+              <button type="button" onClick={() => void changeStatus("offline")} disabled={busy || !allowedStatusTransitions.includes("offline")}>Mark Offline</button>
+              <button type="button" onClick={() => void changeStatus("not_working")} disabled={busy || !allowedStatusTransitions.includes("not_working")}>Mark Not Working</button>
+              <button type="button" onClick={() => void changeStatus("suspended")} disabled={busy || !allowedStatusTransitions.includes("suspended")}>Suspend Device</button>
+              <button type="button" onClick={() => void changeStatus("active")} disabled={busy || !allowedStatusTransitions.includes("active")}>Reactivate</button>
+              <button type="button" onClick={() => void replaceDevice()} disabled={busy || replacementCandidates.length === 0}>Record Replacement</button>
+              <button type="button" onClick={() => void changeStatus("retired")} disabled={busy || !allowedStatusTransitions.includes("retired")}>Retire Device</button>
+            </div>
+          </fieldset>
+          <div className="device-history-grid">
+            <section><h3>Vehicle link history</h3>{selectedLinks.map((link) => <article key={link.id}><strong>{vehicleLabel(link.vehicle_id)}</strong><span>{formatTime(link.effective_from)} – {link.effective_until ? formatTime(link.effective_until) : "Current"}</span>{link.installation_reference_note && <small>{link.installation_reference_note}</small>}</article>)}{selectedLinks.length === 0 && <p>No vehicle links recorded.</p>}</section>
+            <section><h3>Installation and lifecycle history</h3>{selectedEvents.map((entry) => <article key={entry.id}><strong>{getGpsDeviceLifecycleEventLabel(entry.event_type)}</strong><span>{formatTime(entry.effective_at)}</span>{entry.reason && <small>{entry.reason}</small>}</article>)}{selectedEvents.length === 0 && <p>No lifecycle events recorded.</p>}</section>
+          </div>
+          <details className="more-details-block device-technical">
+            <summary>Technical details</summary>
+            <p className="form-help">Active is an operational registry state, not proof readiness. Proof readiness is decided server-side and also requires verified credential material.</p>
           <section className="form-section" aria-labelledby="physical-readiness-title">
             <h3 id="physical-readiness-title">Physical-pilot readiness</h3>
             {!physicalReadiness ? <p>Server readiness is loading.</p> : <>
@@ -6381,31 +6425,6 @@ function DeviceRegistryView({ config, session }: { config: SupabaseConfig; sessi
             </fieldset>
           </section>
           <DeviceM22HealthPanel connection={{ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken }} deviceId={selected.id} />
-          {selected.admin_note && <p className="quiet-note"><strong>Admin note:</strong> {selected.admin_note}</p>}
-          <fieldset className="form-section device-actions" disabled={busy || selected.status === "retired"}><legend>Admin actions</legend>
-            <div className="admin-filter-grid">
-              <label>Vehicle<select value={operation.vehicleId} onChange={(event) => setOperation({ ...operation, vehicleId: event.target.value })}><option value="">Select vehicle</option>{vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.vehicle_number}</option>)}</select></label>
-              <label>Effective time<input type="datetime-local" value={operation.effectiveAt} onChange={(event) => setOperation({ ...operation, effectiveAt: event.target.value })} /></label>
-              <label>Replacement Device<select value={operation.replacementDeviceId} onChange={(event) => setOperation({ ...operation, replacementDeviceId: event.target.value })}><option value="">Select replacement</option>{replacementCandidates.map((device) => <option value={device.id} key={device.id}>{device.device_code}</option>)}</select></label>
-            </div>
-            <label>Reason<textarea value={operation.reason} onChange={(event) => setOperation({ ...operation, reason: event.target.value })} maxLength={500} placeholder="Required for high-impact actions" /></label>
-            <label>Safe note<textarea value={operation.note} onChange={(event) => setOperation({ ...operation, note: event.target.value })} maxLength={500} /></label>
-            <div className="device-action-buttons">
-              <button type="button" onClick={() => void linkVehicle()} disabled={busy}>{currentLink ? "Reassign Vehicle" : "Link Vehicle"}</button>
-              <button type="button" onClick={() => void removeVehicle()} disabled={busy || !currentLink}>Remove from Vehicle</button>
-              <button type="button" onClick={() => void recordInstallation()} disabled={busy}>Record Installation</button>
-              <button type="button" onClick={() => void changeStatus("offline")} disabled={busy || !allowedStatusTransitions.includes("offline")}>Mark Offline</button>
-              <button type="button" onClick={() => void changeStatus("not_working")} disabled={busy || !allowedStatusTransitions.includes("not_working")}>Mark Not Working</button>
-              <button type="button" onClick={() => void changeStatus("suspended")} disabled={busy || !allowedStatusTransitions.includes("suspended")}>Suspend Device</button>
-              <button type="button" onClick={() => void changeStatus("active")} disabled={busy || !allowedStatusTransitions.includes("active")}>Reactivate</button>
-              <button type="button" onClick={() => void replaceDevice()} disabled={busy || replacementCandidates.length === 0}>Record Replacement</button>
-              <button type="button" onClick={() => void changeStatus("retired")} disabled={busy || !allowedStatusTransitions.includes("retired")}>Retire Device</button>
-            </div>
-          </fieldset>
-          <div className="device-history-grid">
-            <section><h3>Vehicle link history</h3>{selectedLinks.map((link) => <article key={link.id}><strong>{vehicleLabel(link.vehicle_id)}</strong><span>{formatTime(link.effective_from)} – {link.effective_until ? formatTime(link.effective_until) : "Current"}</span>{link.installation_reference_note && <small>{link.installation_reference_note}</small>}</article>)}{selectedLinks.length === 0 && <p>No vehicle links recorded.</p>}</section>
-            <section><h3>Installation and lifecycle history</h3>{selectedEvents.map((entry) => <article key={entry.id}><strong>{getGpsDeviceLifecycleEventLabel(entry.event_type)}</strong><span>{formatTime(entry.effective_at)}</span>{entry.reason && <small>{entry.reason}</small>}</article>)}{selectedEvents.length === 0 && <p>No lifecycle events recorded.</p>}</section>
-          </div>
           <section className="form-section credential-metadata"><h3>Credential Status</h3><p>Safe metadata only. Secret or verification material is never shown here.</p>
             <div className="credential-list">{selectedCredentials.map((entry) => <article key={entry.id}><strong>{maskDeviceIdentifier(entry.credential_key_id)}</strong><span className="status-pill">{getGpsDeviceCredentialStatusLabel(entry.status)}</span><small>Issued {formatTime(entry.issued_at)} · Expires {formatTime(entry.expires_at)}</small></article>)}</div>
             <form onSubmit={saveCredential}><div className="admin-filter-grid">
@@ -6416,6 +6435,7 @@ function DeviceRegistryView({ config, session }: { config: SupabaseConfig; sessi
             </div><label>Safe note<input maxLength={500} value={credentialDraft.note} onChange={(event) => setCredentialDraft({ ...credentialDraft, note: event.target.value })} /></label><button className="secondary-button" disabled={busy || selected.status === "retired"}>Save metadata</button></form>
           </section>
           <section className="form-section"><h3>Audit summary</h3><p>Registration, identity, status, vehicle, installation, replacement, retirement, and credential-metadata changes are recorded in Activity history.</p></section>
+          </details>
         </>}
       </section>
     </div>
@@ -6433,12 +6453,12 @@ const dailyNavItems: AdminNavItem[] = [
   { id: "dashboard", label: "Today", icon: LayoutDashboard, intro: "See what needs attention and open the next action." },
   { id: "enquiries", label: businessLabels.admin.enquiries, icon: Inbox, intro: "Follow up with customers and turn agreed enquiries into ad work." },
   { id: "adWorks", label: businessLabels.admin.adWorks, icon: Megaphone, intro: "Plan the work, follow it, check the photos and finish." },
+  { id: "liveMap", label: "Live Map", icon: MapIcon, intro: "See where each van is now and the way it went today." },
   { id: "customers", label: "Customers", icon: Users, intro: "Find a customer, see their past work, and start new work for them." },
   { id: "drivers", label: businessLabels.admin.drivers, icon: UserRoundCheck, intro: "Approved drivers and their details." },
   { id: "driverApplications", label: "Driver Requests", icon: FileClock, intro: "Check new driver registrations and approve them." },
   { id: "vehicles", label: businessLabels.admin.vehicles, icon: Truck, intro: "Approve vehicles and keep their speaker details up to date." },
   { id: "devices", label: "GPS Devices", icon: Cpu, intro: "GPS devices fitted to your vehicles." },
-  { id: "trackingHealth", label: "Location Health", icon: Activity, intro: "Check that phones and GPS devices are sending locations." },
   { id: "places", label: "Towns & Areas", icon: MapPin, intro: "Set up the towns you work in and the places customers ask for." }
 ];
 
@@ -6447,6 +6467,7 @@ const moreNavItems: AdminNavItem[] = [
   { id: "operations", label: "Downloads", icon: Download, intro: "Preview and download your records as a file." },
   { id: "audit", label: "Activity", icon: FileClock, intro: "See who changed what, and when." },
   { id: "alerts", label: "Alerts", icon: BellRing, intro: "Problems found automatically during work." },
+  { id: "trackingHealth", label: "Location Health", icon: Activity, intro: "Check that phones and GPS devices are sending locations." },
   { id: "intelligence", label: "Data Checks", icon: BrainCircuit, intro: "Technical checks on the quality of location data." }
 ];
 
@@ -6997,6 +7018,13 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
   }
 
   const connection = { url: config.url, anonKey: config.anonKey, accessToken: session.accessToken };
+  function openWork(adWorkId: string) {
+    const work = adWorks.find((item) => item.id === adWorkId);
+    setSelectedAdWorkId(adWorkId);
+    if (work) setActiveAdWorkStep(getStepForAction(getAdWorkNextAction(work, adWorkDays.filter((day) => day.ad_work_id === adWorkId)).action));
+    setIsAdWorkListVisible(false);
+    setActiveView("adWorks");
+  }
   const activeNavItem = adminNavItems.find((item) => item.id === activeView) ?? dailyNavItems[0];
 
   return (
@@ -7018,10 +7046,10 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
             <h1 id="admin-title">{activeNavItem.label}</h1>
             <p>{activeNavItem.intro}</p>
           </div>
-          <button className="secondary-button refresh-button" type="button" onClick={handleRefresh} disabled={isLoading} aria-label={isLoading ? "Loading" : "Refresh"}>
+          {activeView !== "liveMap" && <button className="secondary-button refresh-button" type="button" onClick={handleRefresh} disabled={isLoading} aria-label={isLoading ? "Loading" : "Refresh"}>
             <RefreshCw size={18} aria-hidden="true" />
             <span>{isLoading ? "Loading..." : "Refresh"}</span>
-          </button>
+          </button>}
         </div>
 
         {activeView === "dashboard" && (
@@ -7054,16 +7082,11 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
         />}
         {activeView === "operations" && <OperationsExportView connection={{ url: config.url, anonKey: config.anonKey, accessToken: session.accessToken }} />}
         {activeView === "audit" && <AuditView config={config} session={session} />}
+        {activeView === "liveMap" && <LiveMapView connection={connection} onOpenWork={openWork} />}
         {activeView === "places" && <TownsAreasView connection={connection} onChanged={() => void loadData()} />}
         {activeView === "customers" && <CustomersView
           connection={connection}
-          onOpenWork={(adWorkId) => {
-            const work = adWorks.find((item) => item.id === adWorkId);
-            setSelectedAdWorkId(adWorkId);
-            if (work) setActiveAdWorkStep(getStepForAction(getAdWorkNextAction(work, adWorkDays.filter((day) => day.ad_work_id === adWorkId)).action));
-            setIsAdWorkListVisible(false);
-            setActiveView("adWorks");
-          }}
+          onOpenWork={openWork}
           onNewEnquiry={(prefill) => { setNewEnquiry(prefill); setActiveView("enquiries"); }}
         />}
 
@@ -7529,7 +7552,7 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
                         <label className="checkbox-row"><input type="checkbox" checked={adWorkDraft.driverRequired} onChange={(event) => updateAdWorkDraft("driverRequired", event.target.checked)} /><span>Driver or field worker needed</span></label>
                         <label className="checkbox-row"><input type="checkbox" checked={adWorkDraft.vehicleRequired} onChange={(event) => updateAdWorkDraft("vehicleRequired", event.target.checked)} /><span>Vehicle needed</span></label>
                         <label className="checkbox-row"><input type="checkbox" checked={adWorkDraft.speakerRequired} onChange={(event) => updateAdWorkDraft("speakerRequired", event.target.checked)} /><span>Speaker equipment needed</span></label>
-                        <label className="checkbox-row"><input type="checkbox" checked={adWorkDraft.photoProofNeeded} onChange={(event) => updateAdWorkDraft("photoProofNeeded", event.target.checked)} /><span>Photo proof requested</span></label>
+                        <label className="checkbox-row"><input type="checkbox" checked={adWorkDraft.photoProofNeeded} onChange={(event) => updateAdWorkDraft("photoProofNeeded", event.target.checked)} /><span>Ask for work photos (the driver can skip them)</span></label>
                         <label className="checkbox-row"><input type="checkbox" checked={adWorkDraft.customerUpdatesRequired} onChange={(event) => updateAdWorkDraft("customerUpdatesRequired", event.target.checked)} /><span>Customer work updates requested</span></label>
                       </fieldset>
                       <label>
@@ -7700,7 +7723,10 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
 
                   {activeAdWorkStep === "assign" && (
                     selectedAdWork.driver_required ? (
-                      <AdWorkAssignmentPanel config={config} session={session} adWork={selectedAdWork} dayDrafts={dayDrafts} />
+                      <>
+                        <DriverReportingPanel connection={connection} work={selectedAdWork} onSaved={loadData} />
+                        <AdWorkAssignmentPanel config={config} session={session} adWork={selectedAdWork} dayDrafts={dayDrafts} onSaved={loadData} />
+                      </>
                     ) : (
                       <section className="form-section no-assignment-needed"><h3>No assignment needed</h3><p>This advertisement work is managed by the Kootha team.</p></section>
                     )
@@ -7713,10 +7739,11 @@ export function AdminLeadManagement({ productName }: { productName: string }) {
                       ) : (
                         <>
                           <AdminExecutionPanel config={config} session={session} adWork={selectedAdWork} dayDrafts={dayDrafts} onReleased={loadData} />
+                          {!isAdWorkClosed(selectedAdWork) && <details className="more-details-block"><summary>The driver's phone is not working, or he has no smartphone</summary><DriverReportingPanel connection={connection} work={selectedAdWork} onSaved={loadData} /></details>}
                           {selectedAdWork.mobile_location_proof_required && <AdminMobileLocationProofPanel config={config} session={session} adWork={selectedAdWork} dayDrafts={dayDrafts} onUpdated={loadData} />}
                         </>
                       )}
-                      <WorkCoveragePanel connection={connection} adWorkId={selectedAdWork.id} businessName={selectedAdWork.business_name || selectedAdWork.title} customerPhone={selectedAdWork.customer_phone} />
+                      <WorkCoveragePanel key={selectedAdWork.id + dayDrafts.map((day) => day.executionStatus).join()} connection={connection} adWorkId={selectedAdWork.id} businessName={selectedAdWork.business_name || selectedAdWork.title} customerPhone={selectedAdWork.customer_phone} />
                     </div>
                   )}
 

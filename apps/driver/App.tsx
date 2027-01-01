@@ -4,6 +4,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
+import { keepLocationOn, stopKeepingLocationOn } from "./src/keepLocationOn";
 import {
   adWorkExecutionDayStatusLabels,
   businessLabels,
@@ -757,6 +758,29 @@ function createClientPointId() {
   return "phone-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
 }
 
+function toBufferedLocationPoint(position: Location.LocationObject, work: DriverWorkRow, trackingSessionId: string): BufferedLocationPoint {
+  const clientPointId = createClientPointId();
+  return {
+    local_id: clientPointId,
+    client_point_id: clientPointId,
+    tracking_session_id: trackingSessionId,
+    ad_work_id: work.ad_work_id,
+    ad_work_day_id: work.ad_work_day_id,
+    assignment_id: work.assignment_id,
+    driver_id: work.driver_id,
+    vehicle_id: work.vehicle_id,
+    latitude: position.coords.latitude,
+    longitude: position.coords.longitude,
+    accuracy: toFiniteLocationValue(position.coords.accuracy),
+    speed: toFiniteLocationValue(position.coords.speed),
+    heading: toFiniteLocationValue(position.coords.heading),
+    captured_at: new Date(position.timestamp).toISOString(),
+    sync_status: "pending",
+    retry_count: 0,
+    last_sync_attempt_at: null
+  };
+}
+
 function toFiniteLocationValue(value: number | null): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -881,6 +905,8 @@ export function App() {
     ?? workRows[0]
     ?? null;
   const currentStatus = currentWork?.execution_status ?? "planned";
+  const lastLocationSavedAt = useRef(0);
+  const saveReceivedLocation = useRef<(position: Location.LocationObject) => Promise<void>>(async () => undefined);
   const locationWorkDay = useRef<string | null>(null);
   locationWorkDay.current = currentWork?.ad_work_day_id ?? null;
   const mobileLocationProofRequired = Boolean(currentWork?.mobile_location_proof_required);
@@ -911,6 +937,14 @@ export function App() {
     }
   }, [currentWork?.ad_work_day_id, currentWork?.mobile_tracking_session_id, currentWork?.mobile_tracking_status, currentWork?.mobile_location_point_count, currentWork?.mobile_last_location_update_at, currentWork?.mobile_tracking_health_status, currentWork?.mobile_pending_point_count, currentWork?.mobile_last_successful_sync_at, currentWork?.mobile_last_capture_at]);
 
+  // The service outlives a single render, so it always calls the newest version.
+  saveReceivedLocation.current = async (position) => {
+    if (!locationSessionId || !currentWork || locationStatus !== "running" || currentStatus !== "running") return;
+    if (await recordCurrentLocationPoint(locationSessionId, false, locationStatus, position)) {
+      await syncBufferedLocationPointsForWork(currentWork, locationSessionId, false);
+    }
+  };
+
   useEffect(() => {
     setLocationUnderstanding(false);
     setLocationAgreement(false);
@@ -921,7 +955,22 @@ export function App() {
       return undefined;
     }
 
+    void keepLocationOn(
+      { title: "Kootha Driver", body: locale === "te" ? "పని జరుగుతోంది. లొకేషన్ సేవ్ అవుతోంది." : "Work is running. Location is being saved." },
+      (position) => { void saveReceivedLocation.current(position); },
+    );
+    return () => { void stopKeepingLocationOn(); };
+  }, [locationSessionId, locationStatus, currentStatus, locale, currentWork?.ad_work_day_id]);
+
+  useEffect(() => {
+    if (!locationSessionId || locationStatus !== "running" || currentStatus !== "running") {
+      return undefined;
+    }
+
+    // Only a reserve, for a phone that does not allow the service above. It works
+    // while the app is on the screen.
     const timer = setInterval(() => {
+      if (Date.now() - lastLocationSavedAt.current < 50000) return;
       void recordCurrentLocationPoint(locationSessionId, false).then(async (captureRemainsActive) => {
         if (captureRemainsActive && currentWork) {
           await syncBufferedLocationPointsForWork(currentWork, locationSessionId, false);
@@ -951,7 +1000,7 @@ export function App() {
         translateDriverText("Location is not saved while the app is closed. You will need the Work Code to open this work again.", locale),
         [
           { text: translateDriverText("Stay here", locale), style: "cancel" },
-          { text: translateDriverText("Close", locale), style: "destructive", onPress: () => BackHandler.exitApp() }
+          { text: translateDriverText("Close", locale), style: "destructive", onPress: () => void stopKeepingLocationOn().then(() => BackHandler.exitApp()) }
         ]
       );
       return true;
@@ -1231,6 +1280,7 @@ export function App() {
     trackingSessionId: string,
     showMessage = true,
     trackingStatusOverride: TrackingSessionStatus = locationStatus,
+    receivedPosition: Location.LocationObject | null = null,
   ): Promise<boolean> {
     // A capture that has held the lock for longer than any legitimate attempt
     // is stuck on a call that never settled. Start a fresh attempt instead of
@@ -1238,7 +1288,15 @@ export function App() {
     // stuck attempt silently blocked every capture for six minutes offline.
     const captureLockIsStale = locationCaptureInFlight.current
       && Date.now() - locationCaptureStartedAt.current > staleLocationCaptureMs;
-    if (!currentWork || workActionInFlight.current || (locationCaptureInFlight.current && !captureLockIsStale)) {
+    if (!currentWork || workActionInFlight.current) {
+      return false;
+    }
+    if (locationCaptureInFlight.current && !captureLockIsStale) {
+      // The one before is still being sent, often over a weak signal. Keep this
+      // place on the phone instead of losing it. The next good send takes it along.
+      if (receivedPosition && trackingStatusOverride === "running" && currentWork.execution_status === "running") {
+        await saveBufferedLocationPoint(toBufferedLocationPoint(receivedPosition, currentWork, trackingSessionId));
+      }
       return false;
     }
 
@@ -1301,7 +1359,7 @@ export function App() {
       // offline and nothing reached the offline buffer.
       let locationFixTimer: ReturnType<typeof setTimeout> | null = null;
       try {
-        position = await Promise.race([
+        position = receivedPosition ?? await Promise.race([
           Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
           new Promise<never>((_resolve, reject) => {
             locationFixTimer = setTimeout(() => {
@@ -1329,29 +1387,9 @@ export function App() {
         }
       }
 
-      const capturedAt = new Date(position.timestamp).toISOString();
-      const clientPointId = createClientPointId();
       const localQuality = getLocationQualityFromAccuracy(position.coords.accuracy);
 
-      bufferedPoint = {
-        local_id: clientPointId,
-        client_point_id: clientPointId,
-        tracking_session_id: trackingSessionId,
-        ad_work_id: activeWork.ad_work_id,
-        ad_work_day_id: activeWork.ad_work_day_id,
-        assignment_id: activeWork.assignment_id,
-        driver_id: activeWork.driver_id,
-        vehicle_id: activeWork.vehicle_id,
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-        accuracy: toFiniteLocationValue(position.coords.accuracy),
-        speed: toFiniteLocationValue(position.coords.speed),
-        heading: toFiniteLocationValue(position.coords.heading),
-        captured_at: capturedAt,
-        sync_status: "pending",
-        retry_count: 0,
-        last_sync_attempt_at: null
-      };
+      bufferedPoint = toBufferedLocationPoint(position, activeWork, trackingSessionId);
 
       if (captureGeneration !== locationCaptureGeneration.current) {
         return false;
@@ -1366,15 +1404,16 @@ export function App() {
         accuracy: bufferedPoint.accuracy,
         speed: bufferedPoint.speed,
         heading: bufferedPoint.heading,
-        capturedAt,
-        clientPointId
+        capturedAt: bufferedPoint.captured_at,
+        clientPointId: bufferedPoint.client_point_id
       });
       if (captureGeneration !== locationCaptureGeneration.current) {
         return false;
       }
       setLocationPointCount(result?.point_count ?? locationPointCount + 1);
       setLastLocationUpdate(new Date().toISOString());
-      setLastSavedLocationTime(capturedAt);
+      setLastSavedLocationTime(bufferedPoint.captured_at);
+      lastLocationSavedAt.current = Date.now();
       setLastSyncTime(new Date().toISOString());
       setLocationHealthStatus(result?.tracking_health_status ?? "healthy");
       setLocationStatus("running");
@@ -1401,6 +1440,7 @@ export function App() {
           return false;
         }
         setLastSavedLocationTime(bufferedPoint.captured_at);
+        lastLocationSavedAt.current = Date.now();
         setLocationHealthStatus("offline_saving");
         if (showMessage) {
           setLocationMessage(driverLabels.locationSavedOffline + ".");
@@ -1636,6 +1676,30 @@ export function App() {
     }
   }
 
+  async function handleTakeProofPhoto() {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+
+    if (!permission.granted) {
+      setWorkMessage("Camera access is needed to take a photo.");
+      return;
+    }
+
+    try {
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: false,
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.75
+      });
+
+      if (!result.canceled) {
+        setProofPhoto(result.assets[0] ?? null);
+        setWorkMessage("");
+      }
+    } catch {
+      setWorkMessage("Could not open the camera. Choose a photo instead.");
+    }
+  }
+
   async function handleChooseProofPhoto() {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
 
@@ -1659,7 +1723,7 @@ export function App() {
 
   async function handleSubmitPhotoProof() {
     if (!currentWork || !proofPhoto) {
-      setWorkMessage("Choose a photo first.");
+      setWorkMessage("Take or choose a photo first.");
       return;
     }
 
@@ -2069,8 +2133,9 @@ export function App() {
                         <MaterialCommunityIcons name="camera-outline" size={27} color="#b83f12" />
                         <Text style={styles.sectionTitle}>{t(driverLabels.uploadPhotoProof)}</Text>
                       </View>
-                      <SecondaryButton label={proofPhoto ? t("Change Photo") : t("Choose Photo")} icon="camera-outline" disabled={isProofSubmitting} onPress={() => void handleChooseProofPhoto()} />
-                      {proofPhoto ? <View style={styles.photoPreviewBox}><Image source={{ uri: proofPhoto.uri }} style={styles.photoPreview} /><Text style={styles.body}>{proofPhoto.fileName || t("Selected photo")}</Text></View> : null}
+                      <SecondaryButton label={proofPhoto ? t("Take Another Photo") : t("Take Photo")} icon="camera-outline" disabled={isProofSubmitting} onPress={() => void handleTakeProofPhoto()} />
+                      <SecondaryButton label={t("Choose Photo")} icon="image-outline" disabled={isProofSubmitting} onPress={() => void handleChooseProofPhoto()} />
+                      {proofPhoto ? <View style={styles.photoPreviewBox}><Image source={{ uri: proofPhoto.uri }} style={styles.photoPreview} /><Text style={styles.body}>{t("Selected photo")}</Text></View> : null}
                       <PrimaryButton label={isProofSubmitting ? t("Sending...") : t(driverLabels.submitProof)} icon="cloud-upload-outline" disabled={!canUploadPhotoProof(currentStatus) || isProofSubmitting || !proofPhoto} onPress={() => void handleSubmitPhotoProof()} />
                     </View>
                     <DriverMessage message={workMessage} t={t} />

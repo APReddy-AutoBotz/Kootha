@@ -2,7 +2,7 @@
     "expo":  {
                  "name":  "Kootha Driver",
                  "slug":  "kootha-driver",
-                 "version":  "1.0.0",
+                 "version":  "1.2.0",
                  "orientation":  "portrait",
                  "platforms":  [
                                    "android"
@@ -19,9 +19,17 @@
                                  "package":  "com.kootha.driver",
                                  "permissions":  [
                                                      "android.permission.READ_MEDIA_IMAGES",
-                                                     "android.permission.ACCESS_FINE_LOCATION"
+                                                     "android.permission.ACCESS_FINE_LOCATION",
+                                                     "android.permission.CAMERA",
+                                                     "android.permission.FOREGROUND_SERVICE",
+                                                     "android.permission.FOREGROUND_SERVICE_LOCATION",
+                                                     "android.permission.POST_NOTIFICATIONS"
                                                  ],
-                                 "versionCode":  1
+                                 "blockedPermissions":  [
+                                                     "android.permission.SYSTEM_ALERT_WINDOW"
+                                                 ],
+                                 "allowBackup":  false,
+                                 "versionCode":  3
                              },
                  "extra":  {
                                "productName":  "Kootha"
@@ -30,7 +38,7 @@
                                  [
                                      "expo-image-picker",
                                      {
-                                         "cameraPermission":  false,
+                                         "cameraPermission":  "Kootha Driver uses the camera only when you take a work photo.",
                                          "microphonePermission":  false
                                      }
                                  ],

@@ -33,7 +33,8 @@ describe("production privacy and reliability", () => {
     const legal = read("apps/web/src/LegalPage.tsx");
     expect(legal).toContain("గోప్యతా నోటీసు");
     expect(legal).toContain("Customers do not receive raw coordinates");
-    expect(legal).toContain("Background location is not used");
+    expect(legal).toContain("It continues while you use other apps or lock the phone");
+    expect(legal).toContain("It stops during a break, after work ends, and when you close the app.");
   });
 
   it("refreshes admin sessions and retries a 401 once", () => {
@@ -62,7 +63,10 @@ describe("production privacy and reliability", () => {
     expect(driverApp).not.toContain("today&apos;s");
   });
 
-  it("keeps Android background location absent", () => {
+  it("keeps location on behind other apps only with a visible notice, without background location", () => {
+    const service = read("apps/driver/src/keepLocationOn.ts");
+    expect(service).toContain("foregroundService:");
+    expect(service).toContain("killServiceOnDestroy: true");
     const app = read("apps/driver/app.json");
     expect(app).toContain("android.permission.ACCESS_FINE_LOCATION");
     expect(app).not.toContain("ACCESS_BACKGROUND_LOCATION");

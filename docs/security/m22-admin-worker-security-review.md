@@ -30,7 +30,7 @@ The worker contract is `m22-worker-v1`. Its exact safe output is limited to:
 - `sweepSignalsEnqueued`
 - `operationalRowsCompacted`
 
-The function is disabled unless `M22_RULE_ENGINE_ENABLED=true`, runs once per minute, and executes the health sweep before draining the evaluation queue so existing queue load cannot starve health progression. Queue page size is fixed at 200 rows and the worker starts no more than four pages per invocation, giving a theoretical ceiling of 800 queue rows per minute. It stops starting new queue pages at the 6.5-second soft deadline and aborts outstanding work at the 8-second hard deadline.
+The function is disabled unless `M22_RULE_ENGINE_ENABLED=true`, runs every 15 minutes, and executes the health sweep before draining the evaluation queue so existing queue load cannot starve health progression. Queue page size is fixed at 200 rows and the worker starts no more than four pages per invocation, giving a theoretical ceiling of 800 queue rows per run. It stops starting new queue pages at the 6.5-second soft deadline and aborts outstanding work at the 8-second hard deadline.
 
 RPC response objects are checked for exact non-negative integer count fields. Malformed or inconsistent responses fail closed. Claimed queue rows must equal completed plus retry/failed rows. Any retry/failure work returns `workerStatus: "partial_failure"` and `workerOk: false`, rather than reporting a false success. Responses and logs contain counts only; they contain no identifiers, coordinates, customer data, exception text, or secrets.
 

@@ -166,7 +166,7 @@ export function TownsAreasView({ connection, onChanged }: { connection: AdminCon
       </div>
       {editing?.kind === "town" && <TownForm key={editing.town?.id ?? "new-town"} connection={connection} town={editing.town} onDone={(id) => void finish(Boolean(id), id ?? undefined)} />}
       {editing?.kind === "area" && selected && <AreaForm key={editing.area?.id ?? "new-area"} connection={connection} town={selected} area={editing.area} onDone={(saved) => void finish(saved)} />}
-      {withoutPoint > 0 && <p className="quiet-note">{withoutPoint} area{withoutPoint === 1 ? " has" : "s have"} no map point yet, so coverage there cannot be worked out from phone locations.</p>}
+      {withoutPoint > 0 && <p className="quiet-note">{withoutPoint} area{withoutPoint === 1 ? " has" : "s have"} no map point yet, so coverage there cannot be worked out from saved locations.</p>}
       <div className="lead-list" aria-label="Areas">
         {townAreas.map((area) => (
           <button className="m31-row" type="button" key={area.id} onClick={() => setEditing({ kind: "area", area })}>

@@ -51,3 +51,7 @@ output/
 
 # Local Netlify folder
 .netlify
+
+# GPS gateway: device keys and waiting locations
+gateway/config/
+gateway/data/

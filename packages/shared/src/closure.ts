@@ -126,8 +126,8 @@ export function buildCampaignClosureReadiness(input: CampaignClosureReadinessInp
 
   if (input.proofNeeded && !input.proofNotRequiredConfirmed) {
     if (input.proofReviewStatuses.length === 0) {
-      warnings.push("Missing Proof.");
-      blockingWarnings.push("Missing Proof.");
+      // Photos are the driver's choice, so this is only a note.
+      warnings.push("No photos were added. You can close the work without them.");
     }
 
     if (input.proofReviewStatuses.includes("waiting_review") || input.proofReviewStatuses.includes("needs_more_info")) {

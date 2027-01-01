@@ -182,6 +182,7 @@ function normalizeObservation(
     case "external_power":
     case "ignition":
     case "tamper":
+    case "loudspeaker_power":
       return value.unit === "boolean" && typeof value.value === "boolean"
         ? {
             ...base,
