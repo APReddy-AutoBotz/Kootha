@@ -50,7 +50,8 @@ echo.
 :keyok
 
 echo [2/6] Getting the latest code...
-git diff --quiet HEAD >> "%LOG%" 2>&1
+rem A new icon or opening screen in the assets folder is kept and goes into the app.
+git diff --quiet HEAD -- . ":(exclude)apps/driver/assets" >> "%LOG%" 2>&1
 if errorlevel 1 (
   echo There are unsaved code changes. Nothing was changed. >> "%LOG%"
   git status --short --untracked-files=no >> "%LOG%" 2>&1
