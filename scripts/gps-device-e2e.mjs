@@ -308,7 +308,19 @@ try {
   // ---------------------------------------------- a driver with no smartphone
   const offline = await step("Admin adds a driver who has no smartphone, and takes over his reporting", async () => {
     const number = "90002" + String(Date.now()).slice(-5);
-    const driverId = await rpc(admin, "admin_add_driver_v1", { p_name: "Fake Subbaiah", p_phone: "+91 " + number, p_town: "Fake Village" });
+    if (page) {
+      await page.goto(siteUrl + "/admin");
+      await page.locator(".admin-nav-list button", { hasText: /^Drivers$/ }).click();
+      await page.getByRole("button", { name: "Add driver" }).click();
+      await page.getByLabel("Name", { exact: true }).fill("Fake Subbaiah");
+      await page.getByLabel("Mobile number").fill("+91 " + number);
+      await page.getByLabel("Town or village").fill("Fake Village");
+      await page.screenshot({ path: path.join(outDir, "add-driver.png") });
+      await page.getByLabel("He has a vehicle").uncheck();
+      await page.locator("form[aria-label='Add driver']").getByRole("button", { name: "Add driver" }).click();
+      await page.getByText("Driver added.").waitFor({ timeout: 15000 });
+    } else await rpc(admin, "admin_add_driver_v1", { p_name: "Fake Subbaiah", p_phone: "+91 " + number, p_town: "Fake Village" });
+    const driverId = (await api(serviceKey, "GET", "/rest/v1/drivers?select=id&phone=eq." + number))[0].id;
     const twice = await fetch(apiUrl + "/rest/v1/rpc/admin_add_driver_v1", { method: "POST", headers: { apikey: anonKey, authorization: "Bearer " + admin, "content-type": "application/json" }, body: JSON.stringify({ p_name: "Again", p_phone: number, p_town: "X" }) });
     must(!twice.ok && (await twice.text()).includes("already in the list"), "The same driver was added twice");
     const job = await insert("ad_works", {
@@ -357,6 +369,10 @@ try {
     const made = await rpc(admin, "admin_create_customer_report_v1", { p_ad_work_id: offline.jobId, p_valid_days: 30, p_include_location: true, p_team_note: null, p_photos: [] });
     const snapshot = (await api(serviceKey, "GET", "/rest/v1/reports?select=report_snapshot&ad_work_id=eq." + offline.jobId))[0].report_snapshot;
     must(made[0] && snapshot.outcome === "completed" && snapshot.locationIncluded && snapshot.approxDistanceMeters > 30, "The report is not as expected", JSON.stringify(snapshot));
+    if (!page) return;
+    await page.goto(siteUrl + "/report#" + made[0].report_token);
+    await page.getByText("Fake Village Stores").first().waitFor({ timeout: 15000 });
+    await page.screenshot({ path: path.join(outDir, "no-smartphone-report.png"), fullPage: true });
   });
 
   await step("A new key turns the old one off", async () => {

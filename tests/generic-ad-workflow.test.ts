@@ -59,7 +59,7 @@ describe("generic advertisement work workflow", () => {
   });
 
   it("allows private admin proof uploads only for team-managed running work", () => {
-    expect(adminSource).toContain("Add proof photo");
+    expect(adminSource).toContain("Add a photo (optional)");
     expect(adminSource).toContain("request_admin_proof_upload");
     expect(adminProofMigration).toContain("if not public.is_admin()");
     expect(adminProofMigration).toContain("aw.execution_mode = 'admin_managed'");
