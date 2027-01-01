@@ -138,7 +138,7 @@ export function PublicWebsite() {
   const changeLocale = () => { const next = locale === "en" ? "te" : "en"; localStorage.setItem("kootha-locale", next); setLocale(next); };
   return <main className="page-shell kootha-public-page">
     <header className="topbar kootha-topbar"><a className="brand kootha-brand" href="/"><img src="/assets/kootha-logo.svg" alt="Kootha" /></a><nav className="nav-actions"><a href="#how-it-works">{c.how}</a><a href="#proof">{c.proof}</a><a className="nav-link" href="#enquiry">{enquiryFormReady ? c.send : c.contact}</a><button className="language-switch" type="button" onClick={changeLocale}>{c.language}</button></nav></header>
-    <section className="kootha-hero"><HeroScene playLabel={c.playVan} stopLabel={c.stopVan} /><div className="hero-copy"><p className="eyebrow">{c.eyebrow}</p><h1>{c.headline}</h1><p>{c.hero}</p><div className="hero-action-row">
+    <section className="kootha-hero"><HeroScene playLabel={c.playVan} stopLabel={c.stopVan} hearLabel={c.hearVan} muteLabel={c.muteVan} /><div className="hero-copy"><p className="eyebrow">{c.eyebrow}</p><h1>{c.headline}</h1><p>{c.hero}</p><div className="hero-action-row">
       {enquiryFormReady
         ? <><a className="primary-button hero-button" href="#enquiry">{c.send} <ArrowRight size={20} /></a>{contactPhone && <a className="secondary-button hero-call-button" href={`tel:${contactPhone}`}><Phone size={19} /> {c.callNumber(contactPhoneText)}</a>}</>
         : contactPhone ? <ContactLinks locale={locale} />

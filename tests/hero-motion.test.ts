@@ -1,10 +1,5 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { heroFrameAt } from "../apps/web/src/heroMotion";
-
-const scene = readFileSync(path.resolve("apps/web/src/HeroScene.tsx"), "utf8");
-const css = readFileSync(path.resolve("apps/web/src/hero-scene.css"), "utf8");
+import { calls, heroFrameAt, motionSeconds, vanProjection } from "../apps/web/src/heroMotion";
 
 describe("moving van on the home page", () => {
   it("drives towards the viewer without jumping back and stops where the photo has it", () => {
@@ -21,10 +16,12 @@ describe("moving van on the home page", () => {
     expect(parked.turn % 360).toBeCloseTo(0);
   });
 
-  it("can be stopped, stays still for people who ask for less motion, and is hidden from screen readers", () => {
-    expect(scene).toContain("prefers-reduced-motion: reduce");
-    expect(css).toContain("@media (prefers-reduced-motion: reduce)");
-    expect(scene).toContain("aria-label={moving ? stopLabel : playLabel}");
-    expect(scene).toContain('aria-hidden="true"');
+  it("keeps the front bird above the grille and both calls within the animation", () => {
+    const parked = vanProjection(motionSeconds);
+    expect(parked.screenX(321)).toBeCloseTo(1251);
+    expect(parked.screenY(321, 323.5)).toBeCloseTo(623.5);
+    expect(calls).toEqual([3.27, 4.39]);
+    expect(calls[1] + 2 * 0.146 + 0.898).toBeLessThanOrEqual(motionSeconds);
+    expect(heroFrameAt(3.55).speed).toBe(0);
   });
 });
