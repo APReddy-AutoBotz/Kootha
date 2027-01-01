@@ -1,17 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 476 142" role="img" aria-labelledby="title desc">
   <title id="title">Kootha - Your message. Everywhere.</title>
-  <desc id="desc">Kootha wordmark with a complete calling bird and tagline.</desc>
+  <desc id="desc">Kootha wordmark with a calling bird and tagline.</desc>
   <rect width="476" height="142" rx="14" fill="#fff8ec"/>
-  <g transform="translate(4 4)"><svg width="108" height="100" viewBox="0 0 104 96">    <g stroke="#24201c" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
-      <path fill="#e45113" d="M17 76 34 57c-2-7-1-16 2-25 4-12 18-18 29-13 7 3 12 9 13 17l-12 6 12 7-15 1c-3 10-11 17-21 20L35 76Z"/>
-      <path fill="#e45113" d="M35 57 14 79h24l12-12"/>
-      <path fill="#f47a2a" d="M36 51c8-5 17-3 22 5-5 7-12 11-21 12"/>
-      <circle cx="61" cy="29" r="2.4" fill="#24201c" stroke="none"/>
-      <path fill="none" d="M40 69 37 84M53 67l7 17M30 84h15M53 84h16"/>
+  <g transform="translate(2 -8) scale(.217)">
+    <g transform="translate(0 20) scale(.94)">
+      <g id="calling-bird" fill="#24201c">
+        <path d="M391 535l15 65h22l-16-65zm45-4 16 69h22l-16-69z"/>
+        <rect x="355" y="588" width="169" height="24" rx="12"/>
+        <path d="M385 315Q404 300 407 274C417 201 496 153 570 201L615 182C621 179 626 185 622 191L593 233 642 236C649 236 650 244 643 247L600 267Q577 300 586 337C613 456 508 576 351 536Q333 531 321 542L222 638C207 653 188 660 165 660C127 660 120 630 143 606L261 490Z"/>
+        <path fill="#e45113" d="M404 330Q424 304 428 274C438 213 502 179 563 218L583 260Q556 291 566 337C593 452 484 551 355 518Q326 510 307 528L209 624Q192 640 165 640C149 640 146 631 157 619L297 484Z"/>
+        <path d="M218 485C274 396 357 306 429 306C484 306 515 354 488 410C457 474 374 500 226 500C218 500 214 492 218 485Z"/>
+        <path fill="#e45113" d="M247 480C306 392 372 324 429 324C473 324 493 363 473 403C444 462 370 480 247 480Z"/>
+        <circle cx="523" cy="248" r="15.5"/>
+        <path d="M649 162a42 42 0 0 1 24 54M675 122a85 85 0 0 1 39 99M699 79a115 115 0 0 1 59 148"
+              fill="none" stroke="#e45113" stroke-width="20" stroke-linecap="round"/>
+      </g>
     </g>
-    <g fill="none" stroke="#e45113" stroke-width="4.8" stroke-linecap="round">
-      <path d="M78 32c4 4 4 10 0 14"/><path d="M86 25c7 8 7 20 0 28"/><path d="M94 18c10 12 10 29 0 42"/>
-    </g>  </svg></g>
-  <text x="126" y="77" fill="#24201c" font-family="Arial, sans-serif" font-size="70" font-weight="800" letter-spacing="0">Kootha</text>
-  <text x="130" y="116" fill="#4f4740" font-family="Arial, sans-serif" font-size="24" font-weight="600" letter-spacing="0">Your message. Everywhere.</text>
+    <g transform="translate(0 -58)">
+      <g id="wordmark" fill="#24201c" fill-rule="evenodd">
+        <path d="M779 537V283Q779 277 785 277H836Q842 277 842 283V386L942 280Q945 277 950 277H1017Q1024 277 1020 283L903 404Q901 406 903 409L1014 537Q1018 543 1011 543H939Q934 543 931 539L857 450Q853 445 842 455V537Q842 543 836 543H785Q779 543 779 537Z"/>
+        <path d="M1107 332A110 108 0 1 1 1107 548A110 108 0 1 1 1107 332ZM1107 389A49.5 51 0 1 0 1107 491A49.5 51 0 1 0 1107 389Z"/>
+        <path d="M1339 332A110 108 0 1 1 1339 548A110 108 0 1 1 1339 332ZM1339 389A49.5 51 0 1 0 1339 491A49.5 51 0 1 0 1339 389Z"/>
+        <path d="M1484 283Q1484 277 1490 277H1531Q1537 277 1537 283V335H1587Q1592 335 1592 340V379Q1592 384 1587 384H1537V462C1537 496 1569 498 1591 483Q1597 480 1599 490Q1602 508 1600 523C1599 535 1576 546 1551 546C1500 546 1477 516 1477 468V384H1456Q1450 384 1450 379V340Q1450 335 1456 335H1481Z"/>
+        <path d="M1616 268Q1616 262 1622 262H1673Q1679 262 1679 268V358C1724 309 1815 332 1815 414V538Q1815 543 1809 543H1759Q1753 543 1753 538V432C1753 374 1679 376 1679 433V538Q1679 543 1673 543H1622Q1616 543 1616 538Z"/>
+        <path d="M1845 372C1864 346 1897 331 1937 331C2005 331 2038 363 2038 422V537Q2038 543 2032 543H1984Q1978 543 1978 537L1977 522Q1952 548 1912 548C1866 548 1835 523 1835 482C1835 430 1884 406 1972 418C1972 373 1916 367 1877 401Q1873 405 1869 402L1846 382Q1841 378 1845 372ZM1973 460C1926 453 1900 462 1900 483C1900 496 1912 503 1929 503C1955 503 1973 487 1973 460Z"/>
+      </g>
+    </g>
+  </g>
+  <text x="171" y="124" fill="#4f4740" font-family="Arial, sans-serif" font-size="20.75" font-weight="600" textLength="273" lengthAdjust="spacingAndGlyphs">Your message. Everywhere.</text>
 </svg>
