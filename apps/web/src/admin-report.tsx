@@ -98,7 +98,7 @@ export function CustomerReportPanel({ connection, adWorkId, businessName, custom
             </label>
             <label className="checkbox-row"><input type="checkbox" checked={useLocation} disabled={!canIncludeLocation} onChange={(event) => setIncludeLocation(event.target.checked)} /><span>Add areas visited and distance from saved locations</span></label>
           </div>
-          {!canIncludeLocation && <p className="form-help">Location results can be added after the Phone Location Proof is reviewed.</p>}
+          {!canIncludeLocation && <p className="form-help">Location results can be added when the vehicle's GPS device recorded the way, or after the Phone Location Proof is reviewed.</p>}
           {photos.length > 0 && (
             <fieldset className="requirement-options">
               <legend>Approved photos to show ({chosen.length} of up to 12)</legend>

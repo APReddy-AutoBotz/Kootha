@@ -151,6 +151,12 @@ try {
     });
     await insert("ad_work_assignments", { ad_work_id: job.id, driver_id: driver.id, vehicle_id: van.id, status: "ready_for_execution" });
     const workDay = await insert("ad_work_days", { ad_work_id: job.id, work_date: today, status: "scheduled", planning_status: "planned", execution_status: "ready", driver_id: driver.id, vehicle_id: van.id });
+    // The same van already has next week's job, and did one last week.
+    for (const shift of [7, -7]) {
+      const date = new Date(Date.now() + shift * 86400000).toISOString().slice(0, 10);
+      const other = await insert("ad_works", { title: "Fake other job " + shift + " " + run, business_name: "Fake Other Stores", city: "Ongole", start_date: date, end_date: date, number_of_days: 1, status: "scheduled", planning_status: "planned", assignment_status: "ready_for_execution", closure_status: shift < 0 ? "closed" : "not_ready", execution_mode: "driver_app", driver_required: true, vehicle_required: true });
+      await insert("ad_work_assignments", { ad_work_id: other.id, driver_id: driver.id, vehicle_id: van.id, status: "ready_for_execution" });
+    }
     return { vehicle: van, day: workDay };
   });
   const setDay = (status, times) => api(serviceKey, "PATCH", "/rest/v1/ad_work_days?id=eq." + day.id, { execution_status: status, execution_updated_at: new Date().toISOString(), ...times }, "return=minimal");
@@ -159,7 +165,7 @@ try {
     const answer = await rpc(admin, "admin_register_gps_device", { p_device_code: "GPS-" + run, p_vendor: "Teltonika", p_model: "FMC130-ME1", p_adapter_type: "generic_http", p_protocol_type: "https", p_imei: imei });
     return answer[0].gps_device_id;
   });
-  const devicePoints = () => api(serviceKey, "GET", "/rest/v1/location_points?select=recorded_at,lat,lng,speed,source,offline_synced&order=recorded_at.asc&ad_work_day_id=eq." + day.id);
+  const devicePoints = (dayId = day.id) => api(serviceKey, "GET", "/rest/v1/location_points?select=recorded_at,lat,lng,speed,source,offline_synced&order=recorded_at.asc&ad_work_day_id=eq." + dayId);
 
   const pageProblems = [];
   if (playwrightPath) {
@@ -297,6 +303,60 @@ try {
     must((await devicePoints()).length === before, "A location was kept after the job ended");
     const map = await rpc(admin, "admin_get_live_map_v1", {});
     must(!map.vans.some((item) => item.dayId === day.id), "The van is still on the map");
+  });
+
+  // ---------------------------------------------- a driver with no smartphone
+  const offline = await step("Admin adds a driver who has no smartphone, and takes over his reporting", async () => {
+    const number = "90002" + String(Date.now()).slice(-5);
+    const driverId = await rpc(admin, "admin_add_driver_v1", { p_name: "Fake Subbaiah", p_phone: "+91 " + number, p_town: "Fake Village" });
+    const twice = await fetch(apiUrl + "/rest/v1/rpc/admin_add_driver_v1", { method: "POST", headers: { apikey: anonKey, authorization: "Bearer " + admin, "content-type": "application/json" }, body: JSON.stringify({ p_name: "Again", p_phone: number, p_town: "X" }) });
+    must(!twice.ok && (await twice.text()).includes("already in the list"), "The same driver was added twice");
+    const job = await insert("ad_works", {
+      title: "Fake village job " + run, business_name: "Fake Village Stores", customer_name: "Fake Customer", city: "Fake Village", areas_to_cover: "Main street", start_date: today, end_date: today, number_of_days: 1, status: "scheduled", planning_status: "planned",
+      delivery_method: "vehicle_announcement", package_interest: "basic", execution_mode: "driver_app", driver_required: true, vehicle_required: true, photo_proof_needed: true,
+    });
+    const workDay = await insert("ad_work_days", { ad_work_id: job.id, work_date: today, status: "scheduled", planning_status: "planned", execution_status: "planned" });
+    await rpc(admin, "admin_set_driver_reporting_v1", { p_ad_work_id: job.id, p_uses_app: false });
+    const early = await fetch(apiUrl + "/rest/v1/rpc/admin_update_ad_work_day", { method: "POST", headers: { apikey: anonKey, authorization: "Bearer " + admin, "content-type": "application/json" }, body: JSON.stringify({ p_ad_work_day_id: workDay.id, p_action: "start" }) });
+    must(!early.ok && (await early.text()).includes("Choose the driver and vehicle"), "The work started without a driver and vehicle");
+    await rpc(admin, "save_ad_work_assignment", { p_ad_work_id: job.id, p_driver_id: driverId, p_vehicle_id: vehicle.id });
+    return { jobId: job.id, dayId: workDay.id };
+  });
+
+  await step("The team starts his work, and the vehicle's device records the way", async () => {
+    await drive(1);
+    await until("the reading to be sent", async () => bridge.waiting(imei) === 0);
+    must((await devicePoints(offline.dayId)).length === 0, "A location was kept before the work started");
+    if (page) {
+      await page.goto(siteUrl + "/admin");
+      await page.locator(".admin-nav-list button", { hasText: "Ad Works" }).click();
+      await page.getByText("Fake Village Stores").first().click();
+      await page.locator(".workflow-section-picker summary").click();
+      await page.locator(".workflow-section-picker button").nth(1).click();
+      must(await page.getByRole("radio", { name: /No smartphone/ }).isChecked(), "The choice of no smartphone is not shown");
+      await page.screenshot({ path: path.join(outDir, "no-smartphone-plan.png"), fullPage: true });
+      await page.locator(".next-action-card").getByRole("button", { name: "Start work" }).click();
+      await page.getByText("The GPS device in this vehicle is working").waitFor({ timeout: 15000 });
+      await page.locator(".managed-day-card").getByRole("button", { name: "Start work" }).click();
+      await page.locator(".managed-day-card").getByRole("button", { name: "Complete work" }).waitFor({ timeout: 15000 });
+      await page.screenshot({ path: path.join(outDir, "no-smartphone-work.png"), fullPage: true });
+    } else await rpc(admin, "admin_update_ad_work_day", { p_ad_work_day_id: offline.dayId, p_action: "start" });
+    await sleep(1100);
+    await drive(8);
+    await until("8 locations", async () => (await devicePoints(offline.dayId)).length >= 8);
+    const van = (await rpc(admin, "admin_get_live_map_v1", {})).vans.find((item) => item.dayId === offline.dayId);
+    must(van?.last?.source === "device" && van.driverName === "Fake Subbaiah", "The van is not on the map", JSON.stringify(van));
+  });
+
+  await step("His work closes normally with no photos, and the customer report shows the way", async () => {
+    if (page) await page.locator(".managed-day-card").getByRole("button", { name: "Complete work" }).click();
+    else await rpc(admin, "admin_update_ad_work_day", { p_ad_work_day_id: offline.dayId, p_action: "complete" });
+    await until("the work to be completed", async () => (await api(serviceKey, "GET", "/rest/v1/ad_work_days?select=execution_status&id=eq." + offline.dayId))[0].execution_status === "completed");
+    const closed = await rpc(admin, "close_flexible_ad_work_with_final_summary", { p_ad_work_id: offline.jobId, p_closure_reason: null, p_closure_note: null, p_customer_accepted: "yes", p_internal_admin_note: null, p_proof_not_required: false, p_customer_updates_reviewed: true });
+    must(closed[0].closure_status === "closed", "The job did not close normally", JSON.stringify(closed[0]));
+    const made = await rpc(admin, "admin_create_customer_report_v1", { p_ad_work_id: offline.jobId, p_valid_days: 30, p_include_location: true, p_team_note: null, p_photos: [] });
+    const snapshot = (await api(serviceKey, "GET", "/rest/v1/reports?select=report_snapshot&ad_work_id=eq." + offline.jobId))[0].report_snapshot;
+    must(made[0] && snapshot.outcome === "completed" && snapshot.locationIncluded && snapshot.approxDistanceMeters > 30, "The report is not as expected", JSON.stringify(snapshot));
   });
 
   await step("A new key turns the old one off", async () => {
