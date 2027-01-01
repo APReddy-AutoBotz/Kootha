@@ -1,4 +1,5 @@
 import { PermissionsAndroid, Platform } from "react-native";
+import * as IntentLauncher from "expo-intent-launcher";
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 
@@ -8,15 +9,18 @@ import * as TaskManager from "expo-task-manager";
 const taskName = "kootha-work-location";
 const everyMs = 20000;
 
-let onLocation: ((position: Location.LocationObject) => void) | null = null;
+let onLocations: ((positions: Location.LocationObject[]) => void) | null = null;
+// Times already passed on. Android sometimes hands over the same place twice.
+const seen = new Set<number>();
 // Starts and stops run one after the other, so a quick stop cannot be overtaken.
 let queue: Promise<unknown> = Promise.resolve();
 
 TaskManager.defineTask<{ locations?: Location.LocationObject[] }>(taskName, async ({ data }) => {
-  const latest = data?.locations?.at(-1);
-  if (onLocation && latest) onLocation(latest);
   // Nobody is listening: the app was closed. Nothing may be collected then.
-  else if (!onLocation) await stopUpdates();
+  if (!onLocations) return stopUpdates();
+  // A sleeping phone holds places back and then hands over many at once. All count.
+  const fresh = (data?.locations ?? []).filter(({ timestamp }) => !seen.has(timestamp) && seen.add(timestamp));
+  if (fresh.length > 0) onLocations(fresh.sort((a, b) => a.timestamp - b.timestamp));
 });
 
 async function stopUpdates() {
@@ -25,16 +29,27 @@ async function stopUpdates() {
   }
 }
 
+/**
+ * Asks once to leave this app out of battery saving, so a locked phone sends each
+ * place at once. Android shows nothing when it is already allowed. A "no" is fine:
+ * the places then arrive later, together.
+ */
+export async function askToStayAwake(): Promise<void> {
+  if (Platform.OS !== "android") return;
+  await IntentLauncher.startActivityAsync("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", { data: "package:com.kootha.driver" }).catch(() => undefined);
+}
+
 /** Must be called while the app is on the screen. Answers false when the phone refuses. */
-export function keepLocationOn(notice: { title: string; body: string }, listener: (position: Location.LocationObject) => void): Promise<boolean> {
-  onLocation = listener;
+export function keepLocationOn(notice: { title: string; body: string }, listener: (positions: Location.LocationObject[]) => void): Promise<boolean> {
+  onLocations = listener;
+  seen.clear();
   const started = queue.then(async () => {
-    if (onLocation !== listener) return false;
+    if (onLocations !== listener) return false;
     // Without this the notice is hidden on newer phones, but location still works.
     if (Platform.OS === "android" && Number(Platform.Version) >= 33) {
       await PermissionsAndroid.request("android.permission.POST_NOTIFICATIONS").catch(() => undefined);
     }
-    if (onLocation !== listener) return false;
+    if (onLocations !== listener) return false;
     await Location.startLocationUpdatesAsync(taskName, {
       accuracy: Location.Accuracy.High,
       timeInterval: everyMs,
@@ -48,7 +63,7 @@ export function keepLocationOn(notice: { title: string; body: string }, listener
 }
 
 export function stopKeepingLocationOn(): Promise<void> {
-  onLocation = null;
+  onLocations = null;
   const stopped = queue.then(stopUpdates).catch(() => undefined);
   queue = stopped;
   return stopped;

@@ -4,7 +4,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
-import { keepLocationOn, stopKeepingLocationOn } from "./src/keepLocationOn";
+import { askToStayAwake, keepLocationOn, stopKeepingLocationOn } from "./src/keepLocationOn";
 import {
   adWorkExecutionDayStatusLabels,
   businessLabels,
@@ -825,15 +825,21 @@ function isPointForWork(point: BufferedLocationPoint, work: DriverWorkRow, track
   });
 }
 
-async function saveBufferedLocationPoint(point: BufferedLocationPoint) {
-  const current = await readBufferedLocationPoints();
-  await writeBufferedLocationPoints(mergeBufferedLocationPoint(current, point));
+// One change at a time, so a place saved while others are being sent is not lost.
+let bufferChanges: Promise<unknown> = Promise.resolve();
+function changeBufferedLocationPoints(change: (points: BufferedLocationPoint[]) => BufferedLocationPoint[]): Promise<void> {
+  const changed = bufferChanges.then(async () => writeBufferedLocationPoints(change(await readBufferedLocationPoints())));
+  bufferChanges = changed.catch(() => undefined);
+  return changed;
+}
+
+async function saveBufferedLocationPoint(...points: BufferedLocationPoint[]) {
+  await changeBufferedLocationPoints((current) => points.reduce(mergeBufferedLocationPoint, current));
 }
 
 async function markBufferedLocationPointsFailed(points: BufferedLocationPoint[]) {
   const attemptedAt = new Date().toISOString();
-  const current = await readBufferedLocationPoints();
-  await writeBufferedLocationPoints(markLocationPointsFailed(
+  await changeBufferedLocationPoints((current) => markLocationPointsFailed(
     current,
     points.map((point) => point.client_point_id),
     attemptedAt,
@@ -845,8 +851,7 @@ async function removeAcceptedBufferedLocationPoints(acceptedClientPointIds: stri
     return;
   }
 
-  const current = await readBufferedLocationPoints();
-  await writeBufferedLocationPoints(removeAcceptedLocationPoints(current, acceptedClientPointIds));
+  await changeBufferedLocationPoints((current) => removeAcceptedLocationPoints(current, acceptedClientPointIds));
 }
 
 async function pruneBufferedLocationPointsForWork(work: DriverWorkRow, trackingSessionId: string) {
@@ -906,7 +911,7 @@ export function App() {
     ?? null;
   const currentStatus = currentWork?.execution_status ?? "planned";
   const lastLocationSavedAt = useRef(0);
-  const saveReceivedLocation = useRef<(position: Location.LocationObject) => Promise<void>>(async () => undefined);
+  const saveReceivedLocation = useRef<(positions: Location.LocationObject[]) => Promise<void>>(async () => undefined);
   const locationWorkDay = useRef<string | null>(null);
   locationWorkDay.current = currentWork?.ad_work_day_id ?? null;
   const mobileLocationProofRequired = Boolean(currentWork?.mobile_location_proof_required);
@@ -938,8 +943,14 @@ export function App() {
   }, [currentWork?.ad_work_day_id, currentWork?.mobile_tracking_session_id, currentWork?.mobile_tracking_status, currentWork?.mobile_location_point_count, currentWork?.mobile_last_location_update_at, currentWork?.mobile_tracking_health_status, currentWork?.mobile_pending_point_count, currentWork?.mobile_last_successful_sync_at, currentWork?.mobile_last_capture_at]);
 
   // The service outlives a single render, so it always calls the newest version.
-  saveReceivedLocation.current = async (position) => {
+  saveReceivedLocation.current = async (positions) => {
     if (!locationSessionId || !currentWork || locationStatus !== "running" || currentStatus !== "running") return;
+    const position = positions[positions.length - 1];
+    if (!position) return;
+    // The older ones are kept on the phone first and sent together with the newest.
+    if (positions.length > 1) {
+      await saveBufferedLocationPoint(...positions.slice(0, -1).map((older) => toBufferedLocationPoint(older, currentWork, locationSessionId)));
+    }
     if (await recordCurrentLocationPoint(locationSessionId, false, locationStatus, position)) {
       await syncBufferedLocationPointsForWork(currentWork, locationSessionId, false);
     }
@@ -957,7 +968,7 @@ export function App() {
 
     void keepLocationOn(
       { title: "Kootha Driver", body: locale === "te" ? "పని జరుగుతోంది. లొకేషన్ సేవ్ అవుతోంది." : "Work is running. Location is being saved." },
-      (position) => { void saveReceivedLocation.current(position); },
+      (positions) => { void saveReceivedLocation.current(positions); },
     );
     return () => { void stopKeepingLocationOn(); };
   }, [locationSessionId, locationStatus, currentStatus, locale, currentWork?.ad_work_day_id]);
@@ -1530,6 +1541,11 @@ export function App() {
 
       if (!permission.granted) {
         await markLocationPermissionMissingOnDevice(authorizedWork);
+        return;
+      }
+
+      await askToStayAwake();
+      if (startGeneration !== locationCaptureGeneration.current) {
         return;
       }
 

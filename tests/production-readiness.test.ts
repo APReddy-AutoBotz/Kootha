@@ -67,6 +67,8 @@ describe("production privacy and reliability", () => {
     const service = read("apps/driver/src/keepLocationOn.ts");
     expect(service).toContain("foregroundService:");
     expect(service).toContain("killServiceOnDestroy: true");
+    // A sleeping phone hands over many places at once. None may be dropped.
+    expect(service).not.toContain(".at(-1)");
     const app = read("apps/driver/app.json");
     expect(app).toContain("android.permission.ACCESS_FINE_LOCATION");
     expect(app).not.toContain("ACCESS_BACKGROUND_LOCATION");

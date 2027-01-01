@@ -7,7 +7,7 @@ rem The passwords are typed into Java's own tools. They are never saved or logge
 
 set "ROOT=E:\kootha"
 rem Used only until this branch is part of main.
-set "TRYBRANCH=claude/live-map-and-traccar"
+set "TRYBRANCH=claude/driver-app-sleep"
 set "KEYDIR=%USERPROFILE%\KoothaKey"
 set "KEYFILE=%KEYDIR%\kootha-driver.jks"
 set "LOG=%ROOT%\output\make-driver-app.log"
@@ -50,6 +50,11 @@ echo.
 :keyok
 
 echo [2/6] Getting the latest code...
+rem Making the Android project adds a line to this file. Put it back first.
+if exist "%ROOT%\output\driver-package-before.json" (
+  copy /y "%ROOT%\output\driver-package-before.json" "apps\driver\package.json" >nul
+  del "%ROOT%\output\driver-package-before.json"
+)
 rem A new icon or opening screen in the assets folder is kept and goes into the app.
 git diff --quiet HEAD -- . ":(exclude)apps/driver/assets" >> "%LOG%" 2>&1
 if errorlevel 1 (
@@ -80,7 +85,11 @@ if exist "apps\driver\android\gradlew.bat" (
   call gradlew.bat --stop >> "%LOG%" 2>&1
   popd
 )
+copy /y "apps\driver\package.json" "%ROOT%\output\driver-package-before.json" >nul
 call pnpm --filter @kootha/driver exec expo prebuild --platform android --no-install --clean >> "%LOG%" 2>&1 || goto :failed
+
+copy /y "%ROOT%\output\driver-package-before.json" "apps\driver\package.json" >nul
+del "%ROOT%\output\driver-package-before.json"
 
 echo [4/6] Building the app. This can take 20 minutes or more. Please leave the window open...
 set "NODE_ENV=production"

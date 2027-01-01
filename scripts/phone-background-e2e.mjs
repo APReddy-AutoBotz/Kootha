@@ -79,9 +79,13 @@ async function type(index, text) {
   if (adb("shell", "dumpsys", "input_method").includes("mInputShown=true")) adb("shell", "input", "keyevent", "111");
   await sleep(600);
 }
+let batteryAsked = false;
 async function allow() {
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const button = screen().find((node) => /^(While using the app|Allow|WHILE USING THE APP|ALLOW)$/.test(node.text));
+    const shown = screen();
+    const battery = shown.some((node) => /run in (the )?background/i.test(node.text));
+    if (battery) { picture("battery-question"); batteryAsked = true; }
+    const button = shown.find((node) => (battery ? /^(Deny|DENY|Don.t allow)$/ : /^(While using the app|Allow|WHILE USING THE APP|ALLOW)$/).test(node.text));
     if (button) tapAt(button);
     await sleep(1500);
   }
@@ -117,6 +121,9 @@ try {
     return { dayId: day.id, code: released.work_access_code };
   });
   const places = async () => (await api(serviceKey, "GET", "/rest/v1/location_points?select=recorded_at&ad_work_day_id=eq." + job.dayId)).length;
+  const times = async (from) => (await api(serviceKey, "GET", "/rest/v1/location_points?select=recorded_at&order=recorded_at&ad_work_day_id=eq." + job.dayId + "&recorded_at=gte." + from)).map((row) => Date.parse(row.recorded_at));
+  const longestGap = (all) => Math.round(Math.max(0, ...all.slice(1).map((time, index) => time - all[index])) / 1000);
+  const staysAwake = () => adb("shell", "dumpsys", "deviceidle", "whitelist").includes(app);
   async function more(count, what, seconds = 150) {
     const before = await places();
     const end = Date.now() + seconds * 1000;
@@ -149,6 +156,9 @@ try {
     await tap("I allow Location Proof for this work.");
     await tap("Start Location Proof");
     await allow();
+    // First as a driver who says no to staying out of battery saving.
+    must(batteryAsked, "The app did not ask to stay out of battery saving");
+    must(!staysAwake(), "The app may already stay out of battery saving");
     await more(1, "with the app on the screen");
     must(serviceIsOn(), "The phone did not accept the location service");
     picture("app-open");
@@ -170,6 +180,37 @@ try {
     await sleep(2000);
     must(!/mWakefulness=Awake/.test(adb("shell", "dumpsys", "power")), "The phone did not lock");
     await more(4, "with the phone locked");
+  });
+
+  const sleepDeeply = () => {
+    adb("shell", "dumpsys", "battery", "unplug");
+    adb("shell", "dumpsys", "deviceidle", "force-idle", "deep");
+    must(/IDLE/.test(adb("shell", "dumpsys", "deviceidle", "get", "deep")), "The phone did not fall asleep");
+  };
+  const wakeUp = () => { adb("shell", "dumpsys", "deviceidle", "unforce"); adb("shell", "dumpsys", "battery", "reset"); };
+
+  await step("No place is lost when the phone sleeps with battery saving on", async () => {
+    const from = new Date().toISOString();
+    sleepDeeply();
+    await sleep(150000);
+    const whileAsleep = await times(from);
+    wakeUp();
+    await sleep(45000);
+    const after = await times(from);
+    console.log("     " + whileAsleep.length + " arrived while asleep, " + after.length + " after waking up, longest gap " + longestGap(after) + " s");
+    must(after.length >= 5 && longestGap(after) <= 60, "Places from the sleep are missing");
+  });
+
+  await step("A sleeping phone sends at once when the app may stay awake", async () => {
+    adb("shell", "dumpsys", "deviceidle", "whitelist", "+" + app);
+    must(staysAwake(), "The phone did not accept the battery setting");
+    const from = new Date().toISOString();
+    sleepDeeply();
+    await sleep(120000);
+    const whileAsleep = await times(from);
+    wakeUp();
+    console.log("     " + whileAsleep.length + " arrived while asleep, longest gap " + longestGap(whileAsleep) + " s");
+    must(whileAsleep.length >= 4, "Only " + whileAsleep.length + " places arrived while the phone was asleep");
     adb("shell", "input", "keyevent", "224");
     adb("shell", "wm", "dismiss-keyguard");
   });
