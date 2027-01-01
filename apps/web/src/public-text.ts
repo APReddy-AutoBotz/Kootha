@@ -12,6 +12,8 @@ const en = {
   whatsapp: "WhatsApp", whatsappMessage: "Hello Kootha, I want a loudspeaker van to announce my message. My town is: ",
   playVan: "Play the van again",
   stopVan: "Stop the moving van",
+  hearVan: "Hear the van",
+  muteVan: "Mute",
   trust: ["Planned area by area", "Photos checked by our team", "One clear report at the end"],
   howEyebrow: "How it works", howTitle: "Four simple steps", howAside: "You tell us the message. We look after the rest.",
   steps: [
@@ -62,6 +64,8 @@ const te: typeof en = {
   whatsapp: "వాట్సాప్", whatsappMessage: "నమస్తే కూత, మా ప్రకటనను లౌడ్‌స్పీకర్ వాహనంతో ప్రచారం చేయాలి. మా ఊరు: ",
   playVan: "వాహనం కదలికను మళ్లీ చూడండి",
   stopVan: "వాహనం కదలికను ఆపండి",
+  hearVan: "ప్రకటన వినండి",
+  muteVan: "శబ్దం ఆపండి",
   trust: ["ప్రాంతాల వారీగా ప్లాన్", "మా బృందం పరిశీలించిన ఫోటోలు", "చివరలో ఒకే స్పష్టమైన నివేదిక"],
   howEyebrow: "ఎలా పనిచేస్తుంది", howTitle: "నాలుగు సులభమైన దశలు", howAside: "సందేశం మీరు చెప్పండి. మిగతా పని మేము చూసుకుంటాం.",
   steps: [
