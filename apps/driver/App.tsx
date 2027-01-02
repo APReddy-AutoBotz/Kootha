@@ -225,7 +225,7 @@ function fetchDriverApi(url: string, init: RequestInit, timeoutMs?: number) {
       // lock and silently skipped every later capture (phone retest,
       // 14 Nov 2026).
       const body = await response.text();
-      console.log("KT fetch body " + id);
+      console.log("KT fetch body " + id + " " + (name?.startsWith("driver_sync") ? body.slice(0, 400) : ""));
       return new Response(body, {
         status: response.status,
         statusText: response.statusText,
@@ -859,6 +859,7 @@ function changeBufferedLocationPoints(change: (points: BufferedLocationPoint[]) 
 }
 
 async function saveBufferedLocationPoint(...points: BufferedLocationPoint[]) {
+  console.log("KT keep " + points.map((point) => point.captured_at.slice(11, 19)).join(","));
   await changeBufferedLocationPoints((current) => points.reduce(mergeBufferedLocationPoint, current));
 }
 
@@ -1179,6 +1180,7 @@ export function App() {
         return;
       }
       const retryable = selectLocationPointsForSync(buffered, force);
+      console.log("KT sync waiting=" + buffered.length + " sending=" + retryable.length + " tries=" + buffered.map((point) => point.retry_count).join(","));
       setPendingOfflineCount(buffered.length);
 
       if (retryable.length === 0) {
@@ -1199,6 +1201,7 @@ export function App() {
         });
         const acceptedClientPointIds = result.accepted_client_point_ids ?? [];
         const unacceptedPoints = getUnacceptedLocationPoints(retryable, acceptedClientPointIds);
+        console.log("KT sync accepted=" + acceptedClientPointIds.length + " not=" + unacceptedPoints.length);
         // Acknowledge already-accepted old points even after a local stop.
         await removeAcceptedBufferedLocationPoints(acceptedClientPointIds);
         if (!isCurrentSync()) {
@@ -1354,7 +1357,7 @@ export function App() {
     trackingStatusOverride: TrackingSessionStatus = locationStatus,
     receivedPosition: Location.LocationObject | null = null,
   ): Promise<boolean> {
-    console.log("KT capture received=" + Boolean(receivedPosition) + " locked=" + locationCaptureInFlight.current + " since=" + (Date.now() - locationCaptureStartedAt.current) + " action=" + workActionInFlight.current + " work=" + Boolean(currentWork));
+    console.log("KT capture received=" + Boolean(receivedPosition) + " locked=" + locationCaptureInFlight.current + " since=" + (Date.now() - locationCaptureStartedAt.current) + " action=" + workActionInFlight.current + " work=" + Boolean(currentWork) + " sync=" + locationSyncInFlight.current);
     // A capture that has held the lock for longer than any legitimate attempt
     // is stuck on a call that never settled. Start a fresh attempt instead of
     // skipping capture until the network returns: in the 14 Nov 2026 retest a
@@ -1404,9 +1407,7 @@ export function App() {
       }
       activeWork = authorizedWork;
 
-      console.log("KT authorized " + captureAttempt);
       const permission = await Location.getForegroundPermissionsAsync();
-      console.log("KT permission " + captureAttempt + " " + permission.granted);
       if (captureGeneration !== locationCaptureGeneration.current) {
         return false;
       }

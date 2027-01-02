@@ -7,7 +7,7 @@ export type Closing = { at: number; reason: number; details: string };
 /** The last time location stopped although the work was still running. */
 export type LocationStop = { by: string; at: number; arrivedAt: number };
 
-export type ClosingCause = "swiped" | "stopped" | "phone" | "error" | "other";
+export type ClosingCause = "swiped" | "stopped" | "phone" | "restart" | "error" | "other";
 
 export function getClosingCause({ reason, details }: Pick<Closing, "reason" | "details">): ClosingCause {
   if (/remove.?task/i.test(details)) return "swiped";
@@ -20,7 +20,8 @@ export function getClosingCause({ reason, details }: Pick<Closing, "reason" | "d
 /** `closings` is newest first. The one that ended the work came right after the last saved place. */
 export function getStopCause(stop: LocationStop, closings: Closing[]): ClosingCause {
   if (stop.by === "screen") return "swiped";
-  if (stop.by === "start") return "other";
+  if (stop.by === "restart") return "restart";
+  if (stop.by === "start" || stop.by === "update") return "other";
   const first = closings.filter((closing) => closing.at > stop.arrivedAt - 5000 && closing.at <= stop.at + 5000).at(-1);
   return first ? getClosingCause(first) : "phone";
 }
@@ -37,6 +38,10 @@ const causeText: Record<ClosingCause, Record<DriverLocale, string>> = {
   phone: {
     en: "The phone closed it, mostly to save battery. Open the phone settings below, choose Battery, then No restrictions.",
     te: "బ్యాటరీ ఆదా కోసం ఫోన్ దాన్ని మూసేసింది. కింద ఫోన్ సెట్టింగ్స్ తెరిచి, Battery లో No restrictions ఎంచుకోండి.",
+  },
+  restart: {
+    en: "The phone was switched off or restarted.",
+    te: "ఫోన్ ఆఫ్ అయింది లేదా రీస్టార్ట్ అయింది.",
   },
   error: {
     en: "The app had an error. Please tell the Kootha team.",

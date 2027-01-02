@@ -2,7 +2,7 @@
     "expo":  {
                  "name":  "Kootha Driver",
                  "slug":  "kootha-driver",
-                 "version":  "1.2.2",
+                 "version":  "1.2.3",
                  "orientation":  "portrait",
                  "platforms":  [
                                    "android"
@@ -32,7 +32,7 @@
                                                      "android.permission.USE_FINGERPRINT"
                                                  ],
                                  "allowBackup":  false,
-                                 "versionCode":  5
+                                 "versionCode":  6
                              },
                  "extra":  {
                                "productName":  "Kootha"

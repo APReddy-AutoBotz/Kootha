@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { getAppLabel, getClosingCause, getStopCause, getStopMessage } from "../apps/driver/src/closings";
 
@@ -30,10 +31,12 @@ describe("driver app closed during work", () => {
     expect(getStopCause({ by: "process", arrivedAt: at, at: at + 60_000 }, [])).toBe("phone");
     expect(getStopCause({ by: "screen", arrivedAt: at, at: at + 60_000 }, closings)).toBe("swiped");
     expect(getStopCause({ by: "start", arrivedAt: at, at: at + 60_000 }, closings)).toBe("other");
+    expect(getStopCause({ by: "update", arrivedAt: at, at: at + 60_000 }, closings)).toBe("other");
+    expect(getStopCause({ by: "restart", arrivedAt: at, at: at + 60_000 }, closings)).toBe("restart");
   });
 
   it("explains it in English and Telugu", () => {
-    for (const cause of ["swiped", "stopped", "phone", "error", "other"] as const) {
+    for (const cause of ["swiped", "stopped", "phone", "restart", "error", "other"] as const) {
       expect(getStopMessage(cause, "10:29 AM", "en")).toContain("location stopped at 10:29 AM.");
       expect(getStopMessage(cause, "10:29 AM", "te")).toMatch(/10:29 AM.*[\u0C00-\u0C7F]/);
     }
@@ -43,6 +46,17 @@ describe("driver app closed during work", () => {
     const old = { at: at - 72 * 3_600_000, reason: 4, details: "" };
     expect(getAppLabel("1.2.2", "14", [{ at, reason: 10, details: "remove task" }, old], at + 1000)).toBe("KoothaDriver/1.2.2 (Android 14; closed 01-02T05:00Z 10 swiped)");
     expect(getAppLabel("1.2.2", "14", [], at)).toBe("KoothaDriver/1.2.2 (Android 14)");
+  });
+
+  it("limits every request in the Android part, because the app's timers stand still in the background", () => {
+    const code = readFileSync("apps/driver/modules/kootha-phone/android/src/main/java/com/kootha/phone/KoothaPhonePackage.kt", "utf8");
+    for (const limit of ["connectTimeout", "readTimeout", "writeTimeout", "withReadTimeout"]) expect(code).toMatch(new RegExp(limit + "\\([1-9]"));
+  });
+
+  it("takes each place directly while the app runs, not through Android's job scheduler", () => {
+    const version = (JSON.parse(readFileSync("node_modules/expo-location/package.json", "utf8")) as { version: string }).version;
+    const patch = readFileSync("patches/expo-location@" + version + ".patch", "utf8");
+    expect(patch).toMatch(/^\+ +if \(mService != null\) \{\n\+ +executeTaskWithLocationBundles\(fresh\)/m);
   });
 
   it("opens only today's work again, and forgets everything else", async () => {

@@ -1,0 +1,33 @@
+diff --git a/android/src/main/java/expo/modules/location/taskConsumers/LocationTaskConsumer.kt b/android/src/main/java/expo/modules/location/taskConsumers/LocationTaskConsumer.kt
+index e6592852ba2fcd97dcceee0ebd525fb5e5d68c7f..2416100789ac6ce63cc8161a12ed6215d67ed962 100644
+--- a/android/src/main/java/expo/modules/location/taskConsumers/LocationTaskConsumer.kt
++++ b/android/src/main/java/expo/modules/location/taskConsumers/LocationTaskConsumer.kt
+@@ -245,6 +245,7 @@ class LocationTaskConsumer(context: Context, taskManagerUtils: TaskManagerUtilsI
+     }
+     val context = context.applicationContext
+     val data: MutableList<PersistableBundle> = ArrayList()
++    val fresh = ArrayList<Bundle>()
+     for (location in mDeferredLocations) {
+       val timestamp = location.time
+ 
+@@ -253,6 +254,7 @@ class LocationTaskConsumer(context: Context, taskManagerUtils: TaskManagerUtilsI
+       if (timestamp > sLastTimestamp) {
+         val bundle = LocationResponse(location).toBundle(PersistableBundle::class.java)
+         data.add(bundle)
++        fresh.add(LocationResponse(location).toBundle(Bundle::class.java))
+         sLastTimestamp = timestamp
+       }
+     }
+@@ -262,6 +264,12 @@ class LocationTaskConsumer(context: Context, taskManagerUtils: TaskManagerUtilsI
+       mDeferredDistance = 0.0
+       mDeferredLocations.clear()
+ 
++      // Kootha: this app runs and keeps the service on, so it takes the places at once. A
++      // job waits while the phone sleeps, and Android limits how many jobs may run.
++      if (mService != null) {
++        executeTaskWithLocationBundles(fresh) { }
++        return
++      }
+       // Schedule new job.
+       taskManagerUtils.scheduleJob(context, mTask, data)
+     }
