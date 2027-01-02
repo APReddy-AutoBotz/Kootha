@@ -9,11 +9,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 
 /**
  * Tells the driver when location has stopped although the work still runs: Kootha was
@@ -136,12 +138,23 @@ internal object LocationWatch {
     if (!saving) return closed(context)
     val now = System.currentTimeMillis()
     val asleep = (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isDeviceIdleMode
-    if (!asleep && now - maxOf(toldAt, store(context).getLong("arrivedAt", now)) > SILENT_MS) {
+    val silent = now - maxOf(toldAt, store(context).getLong("arrivedAt", now)) > SILENT_MS
+    // With location switched off no place will come. Then there is nothing to wait for.
+    if (!asleep && (silent || (toldAt == 0L && isSwitchedOff(context)))) {
       toldAt = now
       show(context)
     }
     setAlarm(context)
   }
+
+  /** Location is off in the phone itself, for example to save battery. */
+  private fun isSwitchedOff(context: Context): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      !(context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).isLocationEnabled
+    } else {
+      @Suppress("DEPRECATION")
+      Settings.Secure.getInt(context.contentResolver, Settings.Secure.LOCATION_MODE, 1) == 0
+    }
 
   /** When and how location last stopped by a close. Each stop is given only once. */
   @Synchronized

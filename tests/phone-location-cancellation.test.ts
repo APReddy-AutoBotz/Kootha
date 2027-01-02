@@ -8,6 +8,7 @@ import {
   maxLocationSyncRetries,
   shouldBufferLocationFailure,
 } from "../apps/driver/src/locationProof";
+import { inServerTime } from "../apps/driver/src/phoneClock";
 
 // Execute the actual handlers with controlled async platform boundaries. These
 // are software race tests, not Android permission or physical GPS evidence.
@@ -71,13 +72,17 @@ function harness() {
       Accuracy: { Balanced: 3, High: 4 },
       getForegroundPermissionsAsync: vi.fn().mockResolvedValue({ granted: true }),
       requestForegroundPermissionsAsync: vi.fn().mockResolvedValue({ granted: true }),
-      enableNetworkProviderAsync: vi.fn().mockRejectedValue(new Error("The driver said no")),
+      hasServicesEnabledAsync: vi.fn().mockResolvedValue(true),
       getCurrentPositionAsync: vi.fn().mockResolvedValue({
         timestamp: Date.now(), coords: { latitude: 0, longitude: 0, accuracy: 5, speed: null, heading: null },
       }),
     },
     markLocationPermissionMissingOnDevice: vi.fn(),
     askToStayAwake: vi.fn().mockResolvedValue(undefined),
+    askToSwitchOnLocation: vi.fn().mockResolvedValue(true),
+    locationIsOffMessage: "Location is switched off on this phone. Switch it on and try again.",
+    placeOutsideWorkTime: "Location point is outside the active work time",
+    inServerTime,
     toFiniteLocationValue: (value: number | null) => value,
     createClientPointId: () => "fake-point",
     lastLocationSavedAt: { current: 0 },
@@ -179,6 +184,38 @@ describe("phone capture cancellation across asynchronous storage", () => {
     // After Break or Stop nothing is collected.
     expect(await run.recordCurrentLocationPoint("fake-session", false, "paused", place)).toBe(false);
     expect(deps.saveBufferedLocationPoint).toHaveBeenCalledOnce();
+  });
+
+  it("leaves out a place from just before the start without stopping location", async () => {
+    const { deps, state, run } = harness();
+    deps.recordMobileLocationPoint.mockRejectedValue(new DriverApiError(deps.placeOutsideWorkTime, 400));
+    expect(await run.recordCurrentLocationPoint("fake-session", false)).toBe(true);
+    expect(state.setLocationStatus).not.toHaveBeenCalledWith("stopped");
+    expect(deps.saveBufferedLocationPoint).not.toHaveBeenCalled();
+    // Any other refusal means that the work itself has changed.
+    deps.recordMobileLocationPoint.mockRejectedValue(new DriverApiError("Could not save location update.", 400));
+    expect(await run.recordCurrentLocationPoint("fake-session", false)).toBe(false);
+    expect(state.setLocationStatus).toHaveBeenCalledWith("stopped");
+  });
+
+  it("names the cause when the phone gives no place", async () => {
+    const { deps, state, run } = harness();
+    deps.Location.getCurrentPositionAsync.mockRejectedValue(new Error("Location provider is unavailable"));
+    expect(await run.recordCurrentLocationPoint("fake-session", false)).toBe(false);
+    expect(state.setLocationMessage).toHaveBeenLastCalledWith(deps.locationFixUnavailableMessage);
+    deps.Location.hasServicesEnabledAsync.mockResolvedValue(false);
+    expect(await run.recordCurrentLocationPoint("fake-session", false)).toBe(false);
+    expect(state.setLocationMessage).toHaveBeenLastCalledWith(deps.locationIsOffMessage);
+  });
+
+  it("says so and does not start while Location is switched off in the phone", async () => {
+    const { deps, state, run } = harness();
+    deps.askToSwitchOnLocation.mockResolvedValue(false);
+    await run.handleStartLocationProof();
+    expect(deps.askToStayAwake).not.toHaveBeenCalled();
+    expect(deps.startMobileTracking).not.toHaveBeenCalled();
+    expect(state.setLocationMessage).toHaveBeenLastCalledWith(deps.locationIsOffMessage);
+    expect(state.setIsLocationBusy).toHaveBeenLastCalledWith(false);
   });
 
   it("retains offline saving and pending counts for a still-authorized capture", async () => {

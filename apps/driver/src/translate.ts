@@ -108,6 +108,8 @@ const telugu: Record<string, string> = {
   "Start Work before Location Proof": "ముందుగా పని ప్రారంభించి, తర్వాత లొకేషన్ ప్రారంభించండి",
   "Allow Location Proof, then choose Start Location Proof": "లొకేషన్ అనుమతించి, తర్వాత ప్రారంభించండి",
   "Could not get this phone's location": "ఈ ఫోన్ లొకేషన్ దొరకలేదు",
+  "Location is switched off on this phone": "ఈ ఫోన్‌లో లొకేషన్ ఆఫ్‌లో ఉంది",
+  "Switch it on and try again": "ఆన్ చేసి మళ్లీ ప్రయత్నించండి",
   "Move to an open place and try again": "బయటి ఖాళీ ప్రదేశానికి వెళ్లి మళ్లీ ప్రయత్నించండి",
   "Could not save location update": "లొకేషన్ సేవ్ కాలేదు",
   "Could not start Location Proof": "లొకేషన్ ఆధారం ప్రారంభం కాలేదు",

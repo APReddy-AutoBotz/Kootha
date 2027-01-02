@@ -35,6 +35,27 @@ async function stopUpdates() {
   }
 }
 
+let askedAt = 0;
+let accuracyAsked = false;
+
+/**
+ * Asks to switch on Location when it is off in the phone itself. At the start Google
+ * may also offer its Location Accuracy: only once, because GPS alone is enough.
+ * Answers whether Location is on now.
+ */
+export async function askToSwitchOnLocation(atStart = false): Promise<boolean> {
+  const isOn = () => Location.hasServicesEnabledAsync().catch(() => true);
+  // The question hides the app for a moment. That must not bring the next question.
+  const mayAsk = atStart ? !accuracyAsked || !(await isOn()) : Date.now() - askedAt > 60000 && !(await isOn());
+  if (mayAsk) {
+    if (atStart) accuracyAsked = true;
+    askedAt = Date.now();
+    await Location.enableNetworkProviderAsync().catch(() => undefined);
+    askedAt = Date.now();
+  }
+  return isOn();
+}
+
 /**
  * Asks once to leave this app out of battery saving, so a locked phone sends each
  * place at once. Android shows nothing when it is already allowed. A "no" is fine:

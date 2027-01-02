@@ -23,7 +23,8 @@ jobs:
       matrix:
         include:
           - { android: 14, api: 34 }
-          - { android: 16, api: 36 }
+          # Here the phone's own clock is ten minutes fast, as on some real phones.
+          - { android: 16, api: 36, clock: 10 }
     env:
       CI: "1"
       EXPO_NO_TELEMETRY: "1"
@@ -69,7 +70,7 @@ jobs:
           disable-animations: true
           cores: 4
           ram-size: 4096M
-          script: bash -c 'set -a; source "$RUNNER_TEMP/supabase.env"; set +a; PHONE_E2E_API_URL="$API_URL" PHONE_E2E_ANON_KEY="${ANON_KEY:-$PUBLISHABLE_KEY}" PHONE_E2E_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY:-$SECRET_KEY}" PHONE_E2E_APK=apps/driver/android/app/build/outputs/apk/release/app-release.apk node scripts/phone-background-e2e.mjs'
+          script: bash -c 'set -a; source "$RUNNER_TEMP/supabase.env"; set +a; PHONE_E2E_API_URL="$API_URL" PHONE_E2E_ANON_KEY="${ANON_KEY:-$PUBLISHABLE_KEY}" PHONE_E2E_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY:-$SECRET_KEY}" PHONE_E2E_CLOCK_MINUTES="${{ matrix.clock || 0 }}" PHONE_E2E_APK=apps/driver/android/app/build/outputs/apk/release/app-release.apk node scripts/phone-background-e2e.mjs'
       - if: always()
         uses: actions/upload-artifact@v4
         with:

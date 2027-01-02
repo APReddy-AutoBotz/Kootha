@@ -182,8 +182,22 @@ try {
   const serviceIsOn = () => /isForeground=true/.test(adb("shell", "dumpsys", "activity", "services", app));
   const openApp = () => adb("shell", "am", "start", "-n", app + "/.MainActivity");
 
+  // In India, and on request with a clock that is some minutes off.
+  const clockError = Number(process.env.PHONE_E2E_CLOCK_MINUTES ?? 0) * 60000;
+  adb("root");
+  adb("wait-for-device");
+  adb("shell", "cmd", "alarm", "set-timezone", "Asia/Kolkata");
+  if (clockError) {
+    adb("shell", "settings", "put", "global", "auto_time", "0");
+    adb("shell", "cmd", "alarm", "set-time", String(Date.now() + clockError));
+  }
+  const phoneTime = () => Number(adb("shell", "date", "+%s").trim()) * 1000;
+  must(Math.abs(phoneTime() - Date.now() - clockError) < 15000, "The clock of the phone was not set");
+  adb("unroot");
+  adb("wait-for-device");
   adb("reverse", "tcp:54321", "tcp:" + relayPort);
   await settle();
+  if (clockError) console.log("     the phone's clock is " + Math.round((phoneTime() - Date.now()) / 60000) + " minutes off");
   // On battery, like a real phone. Android limits background work only then.
   adb("shell", "dumpsys", "battery", "unplug");
   adb("install", "-r", apk);
@@ -209,6 +223,8 @@ try {
     must(!staysAwake(), "The app may already stay out of battery saving");
     await more(1, "with the app on the screen");
     must(serviceIsOn(), "The phone did not accept the location service");
+    const newest = (await times(new Date(Date.now() - 120000).toISOString())).at(-1) ?? 0;
+    must(Math.abs(Date.now() - newest) < 60000, "The newest place has a wrong time: " + new Date(newest).toISOString());
     picture("app-open");
   });
 
@@ -250,6 +266,17 @@ try {
     await sleep(2000);
     must(!/mWakefulness=Awake/.test(adb("shell", "dumpsys", "power")), "The phone did not lock");
     await more(4, "with the phone locked");
+  });
+
+  await step("Location continues with Battery Saver on", async () => {
+    const batterySaver = (on) => {
+      adb("shell", "cmd", "power", "set-mode", on ? "1" : "0");
+      must(adb("shell", "settings", "get", "global", "low_power").trim() === (on ? "1" : "0"), "Battery Saver did not change");
+    };
+    batterySaver(true);
+    await sleep(20000);
+    await more(4, "with Battery Saver on and the phone locked");
+    batterySaver(false);
   });
 
   const sleepDeeply = () => {
@@ -351,6 +378,28 @@ try {
   await step("One tap continues the work again", async () => {
     await tapTheNotice();
     await goesOnWithoutACode("The phone closed it");
+  });
+
+  await step("When Location is switched off in the phone, he is told and one tap switches it on", async () => {
+    await more(1, "before Location was switched off");
+    const before = Date.now();
+    adb("shell", "cmd", "location", "set-location-enabled", "false");
+    while (Date.now() - before < 420000 && !notice()) await sleep(3000);
+    must(notice(), "The driver was not told");
+    console.log("     told after " + Math.round((Date.now() - before) / 1000) + " s");
+    await tapTheNotice();
+    let button;
+    for (let second = 0; second < 60 && !button; second += 1) {
+      await sleep(1000);
+      button = screen().find((node) => /^(Turn on|OK)$/i.test(node.text));
+    }
+    must(button, "The phone did not ask to switch Location on: " + screen().map((node) => node.text).filter(Boolean).join(" | "));
+    picture("switch-location-on");
+    tapAt(button);
+    await more(2, "after Location was switched on again");
+    must(!notice(), "The notice is still shown");
+    adb("shell", "input", "keyevent", "3");
+    await more(2, "in the background after that");
   });
 
   await step("After the phone was restarted, the driver is told", async () => {

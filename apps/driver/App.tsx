@@ -6,9 +6,10 @@ import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { getClosingCause, getStopCause, getStopMessage } from "./src/closings";
 import type { Closing, ClosingCause } from "./src/closings";
-import { askToStayAwake, keepLocationOn, stopKeepingLocationOn } from "./src/keepLocationOn";
+import { askToStayAwake, askToSwitchOnLocation, keepLocationOn, stopKeepingLocationOn } from "./src/keepLocationOn";
 import { forgetOpenWork, keepOpenWork, readOpenWork } from "./src/openWork";
 import { appVersion, getPhoneName, getUserAgent, phone, readClosings, takeLastStop } from "./src/phone";
+import { inServerTime, learnServerTime, serverNow } from "./src/phoneClock";
 import {
   adWorkExecutionDayStatusLabels,
   businessLabels,
@@ -106,6 +107,9 @@ const proofUploadRequestTimeoutMs = 60_000;
 // GPS fix (30 s), saving the point (15 s) and a buffered sync.
 const staleLocationCaptureMs = 120_000;
 const locationFixUnavailableMessage = "Could not get this phone's location. Move to an open place and try again.";
+const locationIsOffMessage = "Location is switched off on this phone. Switch it on and try again.";
+// The server's own words for a place from before or after the work.
+const placeOutsideWorkTime = "Location point is outside the active work time";
 const noInternetMessage = "No internet connection. Check mobile data or Wi-Fi and try again.";
 
 // fetch reports a dropped connection as a TypeError reading "Network request
@@ -207,7 +211,9 @@ function createPublicHeaders(config: { anonKey: string }, json = false) {
 function fetchDriverApi(url: string, init: RequestInit, timeoutMs?: number) {
   return withDriverApiTimeout(
     async (signal) => {
+      const askedAt = Date.now();
       const response = await fetch(url, { ...init, signal });
+      learnServerTime(response.headers.get("date"), askedAt, Date.now());
       // fetch resolves once headers arrive. Read the body inside the time
       // limit too: a connection lost mid-body otherwise leaves
       // response.json() waiting forever, which held the location capture
@@ -431,7 +437,8 @@ async function recordMobileLocationPoint(input: {
   });
 
   if (!response.ok) {
-    throw new DriverApiError("Could not save location update.", response.status);
+    const refusal = await response.json().catch(() => null) as { message?: string } | null;
+    throw new DriverApiError(refusal?.message === placeOutsideWorkTime ? placeOutsideWorkTime : "Could not save location update.", response.status);
   }
 
   const rows = await response.json() as MobileTrackingResult[];
@@ -921,7 +928,7 @@ export function App() {
   const screenScroll = useRef<ScrollView | null>(null);
   const proofSubmissionAttempt = useRef<IdempotencyAttempt | null>(null);
   const configured = useMemo(() => Boolean(getDriverSupabaseConfig()), []);
-  const today = getLocalDateKey();
+  const today = getLocalDateKey(new Date(serverNow()));
   const currentWork = workRows.find((row) => row.planned_date === today)
     ?? workRows.find((row) => row.execution_status !== "completed")
     ?? workRows[0]
@@ -965,8 +972,9 @@ export function App() {
   useEffect(() => () => { isAppClosing.current = true; }, []);
 
   // The service outlives a single render, so it always calls the newest version.
-  saveReceivedLocation.current = async (positions) => {
+  saveReceivedLocation.current = async (received) => {
     if (!locationSessionId || !currentWork || locationStatus !== "running" || currentStatus !== "running") return;
+    const positions = inServerTime(received);
     const position = positions[positions.length - 1];
     if (!position) return;
     // The older ones are kept on the phone first and sent together with the newest.
@@ -1001,9 +1009,11 @@ export function App() {
   // Whatever stopped it, location goes on when the driver opens the app again.
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active" && isLocationOn.current && Date.now() - lastLocationSavedAt.current > 90000) {
-        setLocationRestarts((count) => count + 1);
-      }
+      if (state !== "active" || !isLocationOn.current || Date.now() - lastLocationSavedAt.current <= 90000) return;
+      void askToSwitchOnLocation().then((isOn) => {
+        if (isOn) setLocationRestarts((count) => count + 1);
+        else setLocationMessage(locationIsOffMessage);
+      });
     });
     return () => subscription.remove();
   }, []);
@@ -1336,7 +1346,7 @@ export function App() {
   }
 
   function clearLocationFixWarning() {
-    setLocationMessage((current) => (current === locationFixUnavailableMessage ? "" : current));
+    setLocationMessage((current) => (current === locationFixUnavailableMessage || current === locationIsOffMessage ? "" : current));
   }
 
   async function recordCurrentLocationPoint(
@@ -1423,7 +1433,8 @@ export function App() {
       let locationFixTimer: ReturnType<typeof setTimeout> | null = null;
       try {
         position = receivedPosition ?? await Promise.race([
-          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false }),
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false })
+            .then((own) => inServerTime([own])[0]!),
           new Promise<never>((_resolve, reject) => {
             locationFixTimer = setTimeout(() => {
               locationFix.timedOut = true;
@@ -1513,6 +1524,11 @@ export function App() {
         return true;
       }
 
+      // One place from just before the start is left out. Location goes on.
+      if (error instanceof DriverApiError && error.message === placeOutsideWorkTime) {
+        return true;
+      }
+
       if (error instanceof DriverApiError && !error.retryable) {
         setLocationStatus("stopped");
         setLocationHealthStatus("stopped");
@@ -1525,7 +1541,10 @@ export function App() {
         // Tell the driver even during automatic capture, and report that this
         // attempt did not keep capture active so Start does not go on to say
         // Location Proof is running.
-        setLocationMessage(locationFixUnavailableMessage);
+        const isOn = await Location.hasServicesEnabledAsync().catch(() => true);
+        if (captureGeneration === locationCaptureGeneration.current) {
+          setLocationMessage(isOn ? locationFixUnavailableMessage : locationIsOffMessage);
+        }
         return false;
       }
 
@@ -1596,11 +1615,16 @@ export function App() {
         return;
       }
 
-      // Google may ask to switch on Location Accuracy. The phone asks one thing after the
-      // other, before location starts. A "no" is fine: then only GPS is used.
-      await Location.enableNetworkProviderAsync().catch(() => undefined);
-      await askToStayAwake();
+      // The phone asks one thing after the other, before location starts.
+      const isLocationOnInPhone = await askToSwitchOnLocation(true);
+      if (isLocationOnInPhone) {
+        await askToStayAwake();
+      }
       if (startGeneration !== locationCaptureGeneration.current) {
+        return;
+      }
+      if (!isLocationOnInPhone) {
+        setLocationMessage(locationIsOffMessage);
         return;
       }
 
