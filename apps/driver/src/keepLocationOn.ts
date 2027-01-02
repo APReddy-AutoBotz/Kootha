@@ -1,6 +1,8 @@
 import { PermissionsAndroid, Platform } from "react-native";
+import * as IntentLauncher from "expo-intent-launcher";
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
+import { phone } from "./phone";
 
 // Keeps location coming while the driver takes a call, uses another app or locks
 // the phone. Android allows this because a notice stays visible the whole time
@@ -8,15 +10,23 @@ import * as TaskManager from "expo-task-manager";
 const taskName = "kootha-work-location";
 const everyMs = 20000;
 
-let onLocation: ((position: Location.LocationObject) => void) | null = null;
+let onLocations: ((positions: Location.LocationObject[]) => void) | null = null;
+// Times already passed on. Android sometimes hands over the same place twice.
+const seen = new Set<number>();
 // Starts and stops run one after the other, so a quick stop cannot be overtaken.
 let queue: Promise<unknown> = Promise.resolve();
 
 TaskManager.defineTask<{ locations?: Location.LocationObject[] }>(taskName, async ({ data }) => {
-  const latest = data?.locations?.at(-1);
-  if (onLocation && latest) onLocation(latest);
-  // Nobody is listening: the app was closed. Nothing may be collected then.
-  else if (!onLocation) await stopUpdates();
+  // Nobody is listening: the app was closed. Nothing may be collected then, but the
+  // driver should know. After a normal stop this shows nothing.
+  if (!onLocations) {
+    phone?.locationWasClosed();
+    return stopUpdates();
+  }
+  phone?.locationArrived();
+  // A sleeping phone holds places back and then hands over many at once. All count.
+  const fresh = (data?.locations ?? []).filter(({ timestamp }) => !seen.has(timestamp) && seen.add(timestamp));
+  if (fresh.length > 0) onLocations(fresh.sort((a, b) => a.timestamp - b.timestamp));
 });
 
 async function stopUpdates() {
@@ -25,16 +35,30 @@ async function stopUpdates() {
   }
 }
 
+/**
+ * Asks once to leave this app out of battery saving, so a locked phone sends each
+ * place at once. Android shows nothing when it is already allowed. A "no" is fine:
+ * the places then arrive later, together.
+ */
+export async function askToStayAwake(): Promise<void> {
+  if (Platform.OS !== "android") return;
+  await IntentLauncher.startActivityAsync("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", { data: "package:com.kootha.driver" }).catch(() => undefined);
+}
+
+type Notice = { title: string; body: string };
+
 /** Must be called while the app is on the screen. Answers false when the phone refuses. */
-export function keepLocationOn(notice: { title: string; body: string }, listener: (position: Location.LocationObject) => void): Promise<boolean> {
-  onLocation = listener;
+export function keepLocationOn(notice: Notice, closedNotice: Notice, listener: (positions: Location.LocationObject[]) => void): Promise<boolean> {
+  onLocations = listener;
+  seen.clear();
   const started = queue.then(async () => {
-    if (onLocation !== listener) return false;
+    if (onLocations !== listener) return false;
     // Without this the notice is hidden on newer phones, but location still works.
     if (Platform.OS === "android" && Number(Platform.Version) >= 33) {
       await PermissionsAndroid.request("android.permission.POST_NOTIFICATIONS").catch(() => undefined);
     }
-    if (onLocation !== listener) return false;
+    if (onLocations !== listener) return false;
+    phone?.watchLocation(closedNotice.title, closedNotice.body);
     await Location.startLocationUpdatesAsync(taskName, {
       accuracy: Location.Accuracy.High,
       timeInterval: everyMs,
@@ -42,13 +66,20 @@ export function keepLocationOn(notice: { title: string; body: string }, listener
       foregroundService: { notificationTitle: notice.title, notificationBody: notice.body, notificationColor: "#b83f12", killServiceOnDestroy: true }
     });
     return true;
-  }).catch(() => false);
+  }).catch(() => {
+    // The phone refuses when the driver has already gone to another app. Tell him.
+    if (onLocations === listener) phone?.locationDidNotStart();
+    return false;
+  });
   queue = started;
   return started;
 }
 
-export function stopKeepingLocationOn(): Promise<void> {
-  onLocation = null;
+/** `appClosed` means nobody asked for it: the app's screen was removed during work. */
+export function stopKeepingLocationOn(appClosed = false): Promise<void> {
+  onLocations = null;
+  if (appClosed) phone?.locationWasClosed();
+  else phone?.stopWatching();
   const stopped = queue.then(stopUpdates).catch(() => undefined);
   queue = stopped;
   return stopped;

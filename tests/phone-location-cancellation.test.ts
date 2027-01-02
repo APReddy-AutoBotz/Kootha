@@ -75,6 +75,7 @@ function harness() {
       }),
     },
     markLocationPermissionMissingOnDevice: vi.fn(),
+    askToStayAwake: vi.fn().mockResolvedValue(undefined),
     toFiniteLocationValue: (value: number | null) => value,
     createClientPointId: () => "fake-point",
     lastLocationSavedAt: { current: 0 },

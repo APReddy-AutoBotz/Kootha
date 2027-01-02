@@ -46,11 +46,16 @@ function screen() {
     try {
       adb("shell", "uiautomator", "dump", "/sdcard/ui.xml");
       const xml = adb("shell", "cat", "/sdcard/ui.xml");
-      return [...xml.matchAll(/<node [^>]*>/g)].map(([node]) => {
+      const nodes = [...xml.matchAll(/<node [^>]*>/g)].map(([node]) => {
         const read = (name) => (node.match(new RegExp(name + '="([^"]*)"')) ?? ["", ""])[1].replaceAll("&apos;", "'").replaceAll("&amp;", "&");
         const [x1, y1, x2, y2] = (read("bounds").match(/\d+/g) ?? [0, 0, 0, 0]).map(Number);
         return { text: read("text") || read("content-desc"), hint: read("hint"), type: read("class"), x: Math.round((x1 + x2) / 2), y: Math.round((y1 + y2) / 2), height: y2 - y1 };
       });
+      // On a slow test machine the emulator's own home screen may hang. Ours must not.
+      const hanging = nodes.some((node) => / isn.t responding$/.test(node.text) && !node.text.includes("Kootha"));
+      const wait = nodes.find((node) => node.text === "Wait");
+      if (!hanging || !wait) return nodes;
+      tapAt(wait);
     } catch { /* the screen was still moving */ }
   }
   return [];
@@ -79,9 +84,13 @@ async function type(index, text) {
   if (adb("shell", "dumpsys", "input_method").includes("mInputShown=true")) adb("shell", "input", "keyevent", "111");
   await sleep(600);
 }
+let batteryAsked = false;
 async function allow() {
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const button = screen().find((node) => /^(While using the app|Allow|WHILE USING THE APP|ALLOW)$/.test(node.text));
+    const shown = screen();
+    const battery = shown.some((node) => /run in (the )?background/i.test(node.text));
+    if (battery) { picture("battery-question"); batteryAsked = true; }
+    const button = shown.find((node) => (battery ? /^(Deny|DENY|Don.t allow)$/ : /^(While using the app|Allow|WHILE USING THE APP|ALLOW)$/).test(node.text));
     if (button) tapAt(button);
     await sleep(1500);
   }
@@ -117,6 +126,9 @@ try {
     return { dayId: day.id, code: released.work_access_code };
   });
   const places = async () => (await api(serviceKey, "GET", "/rest/v1/location_points?select=recorded_at&ad_work_day_id=eq." + job.dayId)).length;
+  const times = async (from) => (await api(serviceKey, "GET", "/rest/v1/location_points?select=recorded_at&order=recorded_at&ad_work_day_id=eq." + job.dayId + "&recorded_at=gte." + from)).map((row) => Date.parse(row.recorded_at));
+  const longestGap = (all) => Math.round(Math.max(0, ...all.slice(1).map((time, index) => time - all[index])) / 1000);
+  const staysAwake = () => adb("shell", "dumpsys", "deviceidle", "whitelist").includes(app);
   async function more(count, what, seconds = 150) {
     const before = await places();
     const end = Date.now() + seconds * 1000;
@@ -135,6 +147,8 @@ try {
   adb("reverse", "tcp:54321", "tcp:54321");
   adb("install", "-r", apk);
   adb("shell", "settings", "put", "secure", "location_mode", "3");
+  // A hanging home screen of the emulator is restarted without a question on the screen.
+  adb("shell", "settings", "put", "global", "hide_error_dialogs", "1");
   void drive();
 
   await step("The driver opens his work and starts location", async () => {
@@ -149,9 +163,20 @@ try {
     await tap("I allow Location Proof for this work.");
     await tap("Start Location Proof");
     await allow();
+    // First as a driver who says no to staying out of battery saving.
+    must(batteryAsked, "The app did not ask to stay out of battery saving");
+    must(!staysAwake(), "The app may already stay out of battery saving");
     await more(1, "with the app on the screen");
     must(serviceIsOn(), "The phone did not accept the location service");
     picture("app-open");
+  });
+
+  await step("Back leaves the screen, and location continues", async () => {
+    adb("shell", "input", "keyevent", "4");
+    await sleep(2000);
+    must(!/topResumedActivity=.*com\.kootha\.driver/.test(adb("shell", "dumpsys", "activity", "activities")), "The app did not leave the screen");
+    must(serviceIsOn(), "Back stopped the location service");
+    await more(2, "after he pressed Back");
   });
 
   await step("Location continues while he uses another app", async () => {
@@ -170,6 +195,37 @@ try {
     await sleep(2000);
     must(!/mWakefulness=Awake/.test(adb("shell", "dumpsys", "power")), "The phone did not lock");
     await more(4, "with the phone locked");
+  });
+
+  const sleepDeeply = () => {
+    adb("shell", "dumpsys", "battery", "unplug");
+    adb("shell", "dumpsys", "deviceidle", "force-idle", "deep");
+    must(/IDLE/.test(adb("shell", "dumpsys", "deviceidle", "get", "deep")), "The phone did not fall asleep");
+  };
+  const wakeUp = () => { adb("shell", "dumpsys", "deviceidle", "unforce"); adb("shell", "dumpsys", "battery", "reset"); };
+
+  await step("No place is lost when the phone sleeps with battery saving on", async () => {
+    const from = new Date().toISOString();
+    sleepDeeply();
+    await sleep(150000);
+    const whileAsleep = await times(from);
+    wakeUp();
+    await sleep(45000);
+    const after = await times(from);
+    console.log("     " + whileAsleep.length + " arrived while asleep, " + after.length + " after waking up, longest gap " + longestGap(after) + " s");
+    must(after.length >= 5 && longestGap(after) <= 60, "Places from the sleep are missing");
+  });
+
+  await step("A sleeping phone sends at once when the app may stay awake", async () => {
+    adb("shell", "dumpsys", "deviceidle", "whitelist", "+" + app);
+    must(staysAwake(), "The phone did not accept the battery setting");
+    const from = new Date().toISOString();
+    sleepDeeply();
+    await sleep(120000);
+    const whileAsleep = await times(from);
+    wakeUp();
+    console.log("     " + whileAsleep.length + " arrived while asleep, longest gap " + longestGap(whileAsleep) + " s");
+    must(whileAsleep.length >= 4, "Only " + whileAsleep.length + " places arrived while the phone was asleep");
     adb("shell", "input", "keyevent", "224");
     adb("shell", "wm", "dismiss-keyguard");
   });
@@ -182,17 +238,78 @@ try {
     await none("after he stopped it");
   });
 
-  await step("It stops when he closes the app", async () => {
+  // ------------------------------------------------ closed during the work
+  // Only notices that are shown now. The list also names channels and old notices.
+  const notice = () => /NotificationRecord\(0x[0-9a-f]+: pkg=com\.kootha\.driver user=\S+ id=7318 /.test(adb("shell", "dumpsys", "notification", "--noredact"));
+  async function tapTheNotice() {
+    adb("shell", "cmd", "statusbar", "expand-notifications");
+    for (let attempt = 0; attempt < 15; attempt += 1) {
+      await sleep(1000);
+      const shown = screen().find((node) => node.text === "Location has stopped");
+      if (shown) { tapAt(shown); return; }
+    }
+    throw new Error("The notice cannot be tapped");
+  }
+  async function goesOnWithoutACode(reason) {
+    await find((node) => node.text === "Stop Location Proof", "the open work, without typing the Work Code", 90);
+    await find((node) => node.text.includes(reason), "why location stopped: " + reason, 60);
+    picture("continued-" + reason.replaceAll(" ", "-"));
+    await more(2, "after he opened it again");
+    must(serviceIsOn(), "The location service did not start again");
+    must(!notice(), "The notice is still shown");
+    adb("shell", "input", "keyevent", "3");
+    await more(3, "in the background after he opened it again");
+  }
+
+  await step("Swiping the app away stops location, and the phone says so", async () => {
     await tap("Start Location Proof");
     await more(1, "after starting again");
-    adb("shell", "input", "keyevent", "4");
-    await sleep(1500);
-    const close = screen().find((node) => /^close$/i.test(node.text));
-    must(close, "The app did not ask before closing");
-    tapAt(close);
-    await sleep(4000);
-    must(!serviceIsOn(), "The location service is still on after closing");
-    await none("after the app was closed");
+    adb("shell", "input", "keyevent", "3");
+    await sleep(2000);
+    const task = adb("shell", "am", "stack", "list").match(/taskId=(\d+): com\.kootha\.driver/);
+    must(task, "The app is not in the list of recent apps");
+    adb("shell", "am", "stack", "remove", task[1]);
+    for (let second = 0; second < 20 && !notice(); second += 1) await sleep(1000);
+    must(notice(), "The driver was not told: " + adb("shell", "dumpsys", "notification", "--noredact").split("\n").filter((line) => line.includes("kootha")).slice(0, 12).join("\n"));
+    must(!serviceIsOn(), "The location service is still on after swiping the app away");
+    await none("after the app was swiped away");
+  });
+
+  await step("One tap on the notice continues the work", async () => {
+    await tapTheNotice();
+    await goesOnWithoutACode("swiped away");
+  });
+
+  await step("When the phone itself ends the app, the driver is told", async () => {
+    adb("root");
+    await sleep(3000);
+    adb("wait-for-device");
+    adb("reverse", "tcp:54321", "tcp:54321");
+    const before = Date.now();
+    adb("shell", "kill", "-9", adb("shell", "pidof", app).trim());
+    while (Date.now() - before < 300000 && !notice()) await sleep(2000);
+    must(notice(), "The driver was not told");
+    console.log("     told after " + Math.round((Date.now() - before) / 1000) + " s");
+    await none("after the phone ended the app");
+  });
+
+  await step("One tap continues the work again", async () => {
+    await tapTheNotice();
+    await goesOnWithoutACode("The phone closed it");
+  });
+
+  await step("The login is not kept after he leaves the work", async () => {
+    openApp();
+    await tap("Use a different Work Code", 90);
+    await sleep(3000);
+    must(!serviceIsOn(), "The location service is still on");
+    adb("shell", "am", "force-stop", app);
+    openApp();
+    await find((node) => node.text === "Open Assigned Work", "Open Assigned Work", 90);
+    await sleep(10000);
+    must(!screen().some((node) => node.text === "Stop Location Proof"), "The work opened again by itself");
+    must(!notice(), "A notice came although he left the work himself");
+    await none("after he left the work");
   });
   console.log("\nPhone background check passed.");
 } catch (error) {

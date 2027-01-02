@@ -280,7 +280,7 @@ describe("phone location pilot software readiness", () => {
     expect(startHandler).toContain("const startGeneration = locationCaptureGeneration.current");
     expect(startHandler).toContain("const rows = await loadAssignedWork(mobileNumber, workCode)");
     expect(startHandler).not.toContain("const rows = await refreshAssignedWork()");
-    expect(startHandler.match(/startGeneration !== locationCaptureGeneration\.current/g)).toHaveLength(5);
+    expect(startHandler.match(/startGeneration !== locationCaptureGeneration\.current/g)).toHaveLength(6);
     expect(startHandler.indexOf("startGeneration !== locationCaptureGeneration.current")).toBeLessThan(
       startHandler.indexOf("setWorkRows(rows)"),
     );

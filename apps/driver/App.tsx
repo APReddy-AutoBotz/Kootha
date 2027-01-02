@@ -4,7 +4,11 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
-import { keepLocationOn, stopKeepingLocationOn } from "./src/keepLocationOn";
+import { getClosingCause, getStopCause, getStopMessage } from "./src/closings";
+import type { Closing, ClosingCause } from "./src/closings";
+import { askToStayAwake, keepLocationOn, stopKeepingLocationOn } from "./src/keepLocationOn";
+import { forgetOpenWork, keepOpenWork, readOpenWork } from "./src/openWork";
+import { appVersion, getPhoneName, getUserAgent, phone, readClosings, takeLastStop } from "./src/phone";
 import {
   adWorkExecutionDayStatusLabels,
   businessLabels,
@@ -46,7 +50,7 @@ import type {
   YesNoNotSure
 } from "@kootha/shared";
 import {
-  Alert,
+  AppState,
   BackHandler,
   Image,
   Linking,
@@ -58,6 +62,7 @@ import {
   Switch,
   Text,
   TextInput,
+  ToastAndroid,
   View
 } from "react-native";
 import {
@@ -194,6 +199,7 @@ function createPublicHeaders(config: { anonKey: string }, json = false) {
   return {
     [publicKeyHeader]: config.anonKey,
     Authorization: "Bearer " + config.anonKey,
+    "User-Agent": getUserAgent(),
     ...(json ? { "Content-Type": "application/json" } : {})
   };
 }
@@ -738,6 +744,13 @@ function formatTime(value: string | null | undefined) {
   return (hours % 12 || 12) + ":" + match[2] + " " + (hours < 12 ? "AM" : "PM");
 }
 
+// 1767329977000 -> "10:29 AM", with the date "2 Jan, 10:29 AM".
+function formatClock(time: number, withDate = false) {
+  const date = new Date(time);
+  const clock = formatTime(String(date.getHours()).padStart(2, "0") + ":" + String(date.getMinutes()).padStart(2, "0"));
+  return withDate ? date.getDate() + " " + shortMonthNames[date.getMonth()] + ", " + clock : clock;
+}
+
 function formatTimeRange(start: string | null | undefined, end: string | null | undefined) {
   const from = formatTime(start);
   const to = formatTime(end);
@@ -825,15 +838,21 @@ function isPointForWork(point: BufferedLocationPoint, work: DriverWorkRow, track
   });
 }
 
-async function saveBufferedLocationPoint(point: BufferedLocationPoint) {
-  const current = await readBufferedLocationPoints();
-  await writeBufferedLocationPoints(mergeBufferedLocationPoint(current, point));
+// One change at a time, so a place saved while others are being sent is not lost.
+let bufferChanges: Promise<unknown> = Promise.resolve();
+function changeBufferedLocationPoints(change: (points: BufferedLocationPoint[]) => BufferedLocationPoint[]): Promise<void> {
+  const changed = bufferChanges.then(async () => writeBufferedLocationPoints(change(await readBufferedLocationPoints())));
+  bufferChanges = changed.catch(() => undefined);
+  return changed;
+}
+
+async function saveBufferedLocationPoint(...points: BufferedLocationPoint[]) {
+  await changeBufferedLocationPoints((current) => points.reduce(mergeBufferedLocationPoint, current));
 }
 
 async function markBufferedLocationPointsFailed(points: BufferedLocationPoint[]) {
   const attemptedAt = new Date().toISOString();
-  const current = await readBufferedLocationPoints();
-  await writeBufferedLocationPoints(markLocationPointsFailed(
+  await changeBufferedLocationPoints((current) => markLocationPointsFailed(
     current,
     points.map((point) => point.client_point_id),
     attemptedAt,
@@ -845,8 +864,7 @@ async function removeAcceptedBufferedLocationPoints(acceptedClientPointIds: stri
     return;
   }
 
-  const current = await readBufferedLocationPoints();
-  await writeBufferedLocationPoints(removeAcceptedLocationPoints(current, acceptedClientPointIds));
+  await changeBufferedLocationPoints((current) => removeAcceptedLocationPoints(current, acceptedClientPointIds));
 }
 
 async function pruneBufferedLocationPointsForWork(work: DriverWorkRow, trackingSessionId: string) {
@@ -889,6 +907,9 @@ export function App() {
   const [locationMessage, setLocationMessage] = useState("");
   const [isLocationBusy, setIsLocationBusy] = useState(false);
   const [isLocationSyncing, setIsLocationSyncing] = useState(false);
+  const [locationRestarts, setLocationRestarts] = useState(0);
+  const [stopNote, setStopNote] = useState<{ cause: ClosingCause; time: string } | null>(null);
+  const [closings, setClosings] = useState<Closing[]>([]);
   const locationCaptureInFlight = useRef(false);
   const locationCaptureStartedAt = useRef(0);
   const locationCaptureAttempt = useRef(0);
@@ -906,7 +927,7 @@ export function App() {
     ?? null;
   const currentStatus = currentWork?.execution_status ?? "planned";
   const lastLocationSavedAt = useRef(0);
-  const saveReceivedLocation = useRef<(position: Location.LocationObject) => Promise<void>>(async () => undefined);
+  const saveReceivedLocation = useRef<(positions: Location.LocationObject[]) => Promise<void>>(async () => undefined);
   const locationWorkDay = useRef<string | null>(null);
   locationWorkDay.current = currentWork?.ad_work_day_id ?? null;
   const mobileLocationProofRequired = Boolean(currentWork?.mobile_location_proof_required);
@@ -937,9 +958,20 @@ export function App() {
     }
   }, [currentWork?.ad_work_day_id, currentWork?.mobile_tracking_session_id, currentWork?.mobile_tracking_status, currentWork?.mobile_location_point_count, currentWork?.mobile_last_location_update_at, currentWork?.mobile_tracking_health_status, currentWork?.mobile_pending_point_count, currentWork?.mobile_last_successful_sync_at, currentWork?.mobile_last_capture_at]);
 
+  const isLocationOn = useRef(false);
+  isLocationOn.current = Boolean(locationSessionId && locationStatus === "running" && currentStatus === "running");
+  const isAppClosing = useRef(false);
+  useEffect(() => () => { isAppClosing.current = true; }, []);
+
   // The service outlives a single render, so it always calls the newest version.
-  saveReceivedLocation.current = async (position) => {
+  saveReceivedLocation.current = async (positions) => {
     if (!locationSessionId || !currentWork || locationStatus !== "running" || currentStatus !== "running") return;
+    const position = positions[positions.length - 1];
+    if (!position) return;
+    // The older ones are kept on the phone first and sent together with the newest.
+    if (positions.length > 1) {
+      await saveBufferedLocationPoint(...positions.slice(0, -1).map((older) => toBufferedLocationPoint(older, currentWork, locationSessionId)));
+    }
     if (await recordCurrentLocationPoint(locationSessionId, false, locationStatus, position)) {
       await syncBufferedLocationPointsForWork(currentWork, locationSessionId, false);
     }
@@ -957,10 +989,32 @@ export function App() {
 
     void keepLocationOn(
       { title: "Kootha Driver", body: locale === "te" ? "పని జరుగుతోంది. లొకేషన్ సేవ్ అవుతోంది." : "Work is running. Location is being saved." },
-      (position) => { void saveReceivedLocation.current(position); },
+      locale === "te"
+        ? { title: "లొకేషన్ ఆగింది", body: "పని కొనసాగించడానికి ఇక్కడ నొక్కండి." }
+        : { title: "Location has stopped", body: "Tap here to continue your work." },
+      (positions) => { void saveReceivedLocation.current(positions); },
     );
-    return () => { void stopKeepingLocationOn(); };
-  }, [locationSessionId, locationStatus, currentStatus, locale, currentWork?.ad_work_day_id]);
+    return () => { void stopKeepingLocationOn(isAppClosing.current); };
+  }, [locationSessionId, locationStatus, currentStatus, locale, currentWork?.ad_work_day_id, locationRestarts]);
+
+  // Whatever stopped it, location goes on when the driver opens the app again.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active" && isLocationOn.current && Date.now() - lastLocationSavedAt.current > 90000) {
+        setLocationRestarts((count) => count + 1);
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!currentWork) return;
+    if (["running", "on_break", "issue_reported"].includes(currentStatus)) {
+      void keepOpenWork({ mobileNumber: mobileNumber.trim(), workCode: workCode.trim(), workDate: currentWork.planned_date });
+    } else {
+      void forgetOpenWork();
+    }
+  }, [currentWork?.ad_work_day_id, currentStatus]);
 
   useEffect(() => {
     if (!locationSessionId || locationStatus !== "running" || currentStatus !== "running") {
@@ -981,7 +1035,8 @@ export function App() {
     return () => clearInterval(timer);
   }, [locationSessionId, locationStatus, currentStatus, mobileNumber, workCode, currentWork?.ad_work_day_id]);
 
-  // The phone's Back button used to leave the app at once and lose the open work.
+  // Back must never stop the work: people press it to open another app. Kootha only
+  // leaves the screen, and location goes on.
   const isWorkOpen = Boolean(currentWork);
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -995,14 +1050,10 @@ export function App() {
         setWorkMessage("");
         return true;
       }
-      Alert.alert(
-        translateDriverText("Close the app?", locale),
-        translateDriverText("Location is not saved while the app is closed. You will need the Work Code to open this work again.", locale),
-        [
-          { text: translateDriverText("Stay here", locale), style: "cancel" },
-          { text: translateDriverText("Close", locale), style: "destructive", onPress: () => void stopKeepingLocationOn().then(() => BackHandler.exitApp()) }
-        ]
-      );
+      if (!phone?.goToBackground()) return false;
+      if (isLocationOn.current) {
+        ToastAndroid.show(translateDriverText("Kootha stays on. Location is still being saved.", locale), ToastAndroid.LONG);
+      }
       return true;
     });
     return () => subscription.remove();
@@ -1020,8 +1071,8 @@ export function App() {
     setForm((current) => ({ ...current, [field]: value }));
   }
 
-  async function refreshAssignedWork() {
-    const rows = await loadAssignedWork(mobileNumber, workCode);
+  async function refreshAssignedWork(mobile = mobileNumber, code = workCode) {
+    const rows = await loadAssignedWork(mobile, code);
     setWorkRows(rows);
     setWorkMessage(rows.length === 0 ? "No assigned work found for this Work Code." : "Assigned Work opened.");
     return rows;
@@ -1048,6 +1099,14 @@ export function App() {
     }
   }
 
+  // Says why location stopped, when the app was closed during today's work.
+  function noteLastStop(rows: DriverWorkRow[]) {
+    const stop = takeLastStop();
+    if (stop && getLocalDateKey(new Date(stop.at)) === today && rows.some((row) => row.execution_status === "running")) {
+      setStopNote({ cause: getStopCause(stop, readClosings()), time: formatClock(stop.arrivedAt) });
+    }
+  }
+
   async function handleOpenWork() {
     setWorkMessage("");
 
@@ -1058,8 +1117,9 @@ export function App() {
 
     try {
       setIsWorkLoading(true);
-      await refreshAssignedWork();
-      // Saves typing the number again next time. The Work Code is never stored.
+      noteLastStop(await refreshAssignedWork());
+      // Saves typing the number again next time. The Work Code is kept only while
+      // work is running, and encrypted: see src/openWork.ts.
       void AsyncStorage.setItem(driverMobileStorageKey, mobileNumber.trim()).catch(() => undefined);
     } catch (error) {
       setWorkRows([]);
@@ -1533,6 +1593,11 @@ export function App() {
         return;
       }
 
+      await askToStayAwake();
+      if (startGeneration !== locationCaptureGeneration.current) {
+        return;
+      }
+
       const result = await startMobileTracking({
         mobileNumber,
         workCode,
@@ -1887,6 +1952,32 @@ export function App() {
     return () => { active = false; };
   }, []);
 
+  // The app was closed during work: open the same work again and go on.
+  useEffect(() => {
+    let active = true;
+    void readOpenWork(today).then(async (saved) => {
+      if (!active || !saved) return;
+      setMobileNumber(saved.mobileNumber);
+      setWorkCode(saved.workCode);
+      setIsWorkLoading(true);
+      try {
+        const rows = await refreshAssignedWork(saved.mobileNumber, saved.workCode);
+        noteLastStop(rows);
+        if (rows.length === 0) void forgetOpenWork();
+      } catch (error) {
+        if (error instanceof DriverApiError && !error.retryable) {
+          setWorkCode("");
+          void forgetOpenWork();
+        } else {
+          setWorkMessage(toDriverErrorMessage(error, "Could not open assigned work."));
+        }
+      } finally {
+        setIsWorkLoading(false);
+      }
+    });
+    return () => { active = false; };
+  }, []);
+
   function handleChangeLocale() {
     const next: DriverLocale = locale === "en" ? "te" : "en";
     setLocale(next);
@@ -1908,6 +1999,8 @@ export function App() {
 
   function handleChangeWorkCode() {
     locationCaptureGeneration.current += 1;
+    void forgetOpenWork();
+    setStopNote(null);
     setWorkRows([]);
     setWorkPanel("work");
     setWorkMessage("");
@@ -2043,7 +2136,7 @@ export function App() {
                       accessibilityRole="tab"
                       accessibilityState={{ selected: workPanel === item.id }}
                       style={[styles.workTab, workPanel === item.id && styles.workTabActive]}
-                      onPress={() => { setWorkPanel(item.id); setWorkMessage(""); }}
+                      onPress={() => { setWorkPanel(item.id); setWorkMessage(""); setClosings(readClosings()); }}
                     >
                       <MaterialCommunityIcons name={item.icon} size={22} color={workPanel === item.id ? "#fffaf1" : "#65594f"} />
                       <Text style={[styles.workTabText, workPanel === item.id && styles.workTabTextActive]}>{t(item.label)}</Text>
@@ -2054,6 +2147,12 @@ export function App() {
                 {workPanel === "work" ? (
                   <View style={styles.panelBody}>
                     <Text style={styles.panelTitle}>{t("Next work action")}</Text>
+                    {stopNote ? (
+                      <View>
+                        <Text style={[styles.notice, styles.noticeProblem]}>{getStopMessage(stopNote.cause, stopNote.time, locale)}</Text>
+                        {stopNote.cause === "phone" ? <SecondaryButton label={t("Open phone settings")} icon="cog-outline" onPress={() => void Linking.openSettings()} /> : null}
+                      </View>
+                    ) : null}
                     {currentStatus === "issue_reported" ? <Text style={styles.body}>{t("The team can see the problem. Continue or end the work when you can.")}</Text> : null}
                     {canStartWork(currentStatus) ? (
                       <PrimaryButton label={locale === "te" ? "పని ప్రారంభించండి" : driverLabels.startWork} icon="play-circle-outline" disabled={isWorkLoading} onPress={() => void handleWorkAction("start")} />
@@ -2154,6 +2253,12 @@ export function App() {
                     <SecondaryButton label={t("I am free")} icon="check" disabled={isWorkLoading} onPress={() => void handleSetAvailability(true)} />
                     <SecondaryButton label={t("I am not free")} icon="close" disabled={isWorkLoading} onPress={() => void handleSetAvailability(false)} />
                     <DriverMessage message={workMessage} t={t} />
+                    <Text style={styles.label}>{t("About this phone")}</Text>
+                    <Text style={styles.body}>{t("If location stops, send a picture of this to the Kootha team.")}</Text>
+                    <Text style={styles.body} selectable>
+                      {["Kootha Driver " + appVersion, getPhoneName(), ...closings.map((closing) =>
+                        "Closed " + formatClock(closing.at, true) + ": " + getClosingCause(closing) + " (" + closing.reason + (closing.details ? ", " + closing.details : "") + ")")].join("\n")}
+                    </Text>
                   </View>
                 ) : null}
               </View>

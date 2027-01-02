@@ -36,9 +36,14 @@ describe("driver app in Telugu", () => {
     expect(translateDriverText("Something new happened. Try later.", "te")).toBe("Something new happened. Try later.");
   });
 
-  it("remembers the mobile number but never the Work Code", () => {
+  it("keeps the Work Code only encrypted, and only while the work runs", () => {
     expect(app).toContain("AsyncStorage.setItem(driverMobileStorageKey");
     expect(app).not.toMatch(/AsyncStorage\.setItem\([^)]*workCode/i);
+    expect(app).toMatch(/\["running", "on_break", "issue_reported"\]\.includes\(currentStatus\)\) \{\s+void keepOpenWork\([^\n]+\);\s+\} else \{\s+void forgetOpenWork\(\);/);
+    expect(app.slice(app.indexOf("function handleChangeWorkCode"), app.indexOf("function handleChangeWorkCode") + 200)).toContain("forgetOpenWork()");
+    const openWork = readFileSync(path.resolve("apps/driver/src/openWork.ts"), "utf8");
+    expect(openWork).toContain('from "expo-secure-store"');
+    expect(openWork).not.toContain("AsyncStorage");
   });
 
   it("shows a failure as a problem and never as good news", () => {
@@ -57,8 +62,11 @@ describe("driver app in Telugu", () => {
     expect(workTab.match(/<DriverMessage message=\{workMessage\}/g)).toHaveLength(2);
   });
 
-  it("asks before the Back button closes open work", () => {
-    expect(app).toContain('BackHandler.addEventListener("hardwareBackPress"');
-    expect(app).toContain('translateDriverText("Close the app?", locale)');
+  it("never stops location with the Back button", () => {
+    const start = app.indexOf('BackHandler.addEventListener("hardwareBackPress"');
+    const back = app.slice(start, app.indexOf("return () => subscription.remove()", start));
+    expect(back).toContain("goToBackground()");
+    expect(back).not.toContain("stopKeepingLocationOn");
+    expect(app).not.toContain("exitApp");
   });
 });
