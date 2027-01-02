@@ -2,6 +2,7 @@ import { PermissionsAndroid, Platform } from "react-native";
 import * as IntentLauncher from "expo-intent-launcher";
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
+import { phone } from "./phone";
 
 // Keeps location coming while the driver takes a call, uses another app or locks
 // the phone. Android allows this because a notice stays visible the whole time
@@ -16,8 +17,13 @@ const seen = new Set<number>();
 let queue: Promise<unknown> = Promise.resolve();
 
 TaskManager.defineTask<{ locations?: Location.LocationObject[] }>(taskName, async ({ data }) => {
-  // Nobody is listening: the app was closed. Nothing may be collected then.
-  if (!onLocations) return stopUpdates();
+  // Nobody is listening: the app was closed. Nothing may be collected then, but the
+  // driver should know. After a normal stop this shows nothing.
+  if (!onLocations) {
+    phone?.locationWasClosed();
+    return stopUpdates();
+  }
+  phone?.locationArrived();
   // A sleeping phone holds places back and then hands over many at once. All count.
   const fresh = (data?.locations ?? []).filter(({ timestamp }) => !seen.has(timestamp) && seen.add(timestamp));
   if (fresh.length > 0) onLocations(fresh.sort((a, b) => a.timestamp - b.timestamp));
@@ -39,8 +45,10 @@ export async function askToStayAwake(): Promise<void> {
   await IntentLauncher.startActivityAsync("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", { data: "package:com.kootha.driver" }).catch(() => undefined);
 }
 
+type Notice = { title: string; body: string };
+
 /** Must be called while the app is on the screen. Answers false when the phone refuses. */
-export function keepLocationOn(notice: { title: string; body: string }, listener: (positions: Location.LocationObject[]) => void): Promise<boolean> {
+export function keepLocationOn(notice: Notice, closedNotice: Notice, listener: (positions: Location.LocationObject[]) => void): Promise<boolean> {
   onLocations = listener;
   seen.clear();
   const started = queue.then(async () => {
@@ -56,14 +64,18 @@ export function keepLocationOn(notice: { title: string; body: string }, listener
       distanceInterval: 0,
       foregroundService: { notificationTitle: notice.title, notificationBody: notice.body, notificationColor: "#b83f12", killServiceOnDestroy: true }
     });
+    if (onLocations === listener) phone?.watchLocation(closedNotice.title, closedNotice.body);
     return true;
   }).catch(() => false);
   queue = started;
   return started;
 }
 
-export function stopKeepingLocationOn(): Promise<void> {
+/** `appClosed` means nobody asked for it: the app's screen was removed during work. */
+export function stopKeepingLocationOn(appClosed = false): Promise<void> {
   onLocations = null;
+  if (appClosed) phone?.locationWasClosed();
+  else phone?.stopWatching();
   const stopped = queue.then(stopUpdates).catch(() => undefined);
   queue = stopped;
   return stopped;

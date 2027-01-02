@@ -47,7 +47,7 @@ jobs:
           "$tools/aapt2" dump permissions "$apk" | tee permissions.txt
           grep -q android.permission.CAMERA permissions.txt
           grep -q android.permission.FOREGROUND_SERVICE_LOCATION permissions.txt
-          ! grep -qE "RECORD_AUDIO|ACCESS_BACKGROUND_LOCATION|SYSTEM_ALERT_WINDOW" permissions.txt
+          ! grep -qE "RECORD_AUDIO|ACCESS_BACKGROUND_LOCATION|SYSTEM_ALERT_WINDOW|USE_BIOMETRIC|USE_FINGERPRINT" permissions.txt
           keytool -genkeypair -keystore test.jks -alias kootha -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Test" -storepass test-only -keypass test-only
           "$tools/apksigner" sign --ks test.jks --ks-key-alias kootha --ks-pass pass:test-only --out signed.apk "$apk"
           "$tools/apksigner" verify --print-certs signed.apk

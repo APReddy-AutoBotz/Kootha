@@ -164,6 +164,14 @@ try {
     picture("app-open");
   });
 
+  await step("Back leaves the screen, and location continues", async () => {
+    adb("shell", "input", "keyevent", "4");
+    await sleep(2000);
+    must(!/topResumedActivity=.*com\.kootha\.driver/.test(adb("shell", "dumpsys", "activity", "activities")), "The app did not leave the screen");
+    must(serviceIsOn(), "Back stopped the location service");
+    await more(2, "after he pressed Back");
+  });
+
   await step("Location continues while he uses another app", async () => {
     adb("shell", "am", "start", "-a", "android.settings.SETTINGS");
     await sleep(3000);
@@ -223,17 +231,77 @@ try {
     await none("after he stopped it");
   });
 
-  await step("It stops when he closes the app", async () => {
+  // ------------------------------------------------ closed during the work
+  const notice = () => /Location has stopped/.test(adb("shell", "dumpsys", "notification", "--noredact"));
+  async function tapTheNotice() {
+    adb("shell", "cmd", "statusbar", "expand-notifications");
+    for (let attempt = 0; attempt < 15; attempt += 1) {
+      await sleep(1000);
+      const shown = screen().find((node) => node.text === "Location has stopped");
+      if (shown) { tapAt(shown); return; }
+    }
+    throw new Error("The notice cannot be tapped");
+  }
+  async function goesOnWithoutACode(reason) {
+    await find((node) => node.text === "Stop Location Proof", "the open work, without typing the Work Code", 90);
+    await find((node) => node.text.includes(reason), "why location stopped: " + reason, 60);
+    picture("continued-" + reason.replaceAll(" ", "-"));
+    await more(2, "after he opened it again");
+    must(serviceIsOn(), "The location service did not start again");
+    must(!notice(), "The notice is still shown");
+    adb("shell", "input", "keyevent", "3");
+    await more(3, "in the background after he opened it again");
+  }
+
+  await step("Swiping the app away stops location, and the phone says so", async () => {
     await tap("Start Location Proof");
     await more(1, "after starting again");
-    adb("shell", "input", "keyevent", "4");
-    await sleep(1500);
-    const close = screen().find((node) => /^close$/i.test(node.text));
-    must(close, "The app did not ask before closing");
-    tapAt(close);
-    await sleep(4000);
-    must(!serviceIsOn(), "The location service is still on after closing");
-    await none("after the app was closed");
+    adb("shell", "input", "keyevent", "3");
+    await sleep(2000);
+    const task = adb("shell", "am", "stack", "list").match(/taskId=(\d+): com\.kootha\.driver/);
+    must(task, "The app is not in the list of recent apps");
+    adb("shell", "am", "stack", "remove", task[1]);
+    for (let second = 0; second < 20 && !notice(); second += 1) await sleep(1000);
+    must(notice(), "The driver was not told");
+    must(!serviceIsOn(), "The location service is still on after swiping the app away");
+    await none("after the app was swiped away");
+  });
+
+  await step("One tap on the notice continues the work", async () => {
+    await tapTheNotice();
+    await goesOnWithoutACode("swiped away");
+  });
+
+  await step("When the phone itself ends the app, the driver is told", async () => {
+    adb("root");
+    await sleep(3000);
+    adb("wait-for-device");
+    adb("reverse", "tcp:54321", "tcp:54321");
+    const before = Date.now();
+    adb("shell", "kill", "-9", adb("shell", "pidof", app).trim());
+    while (Date.now() - before < 300000 && !notice()) await sleep(2000);
+    must(notice(), "The driver was not told");
+    console.log("     told after " + Math.round((Date.now() - before) / 1000) + " s");
+    await none("after the phone ended the app");
+  });
+
+  await step("One tap continues the work again", async () => {
+    await tapTheNotice();
+    await goesOnWithoutACode("The phone closed it");
+  });
+
+  await step("The login is not kept after he leaves the work", async () => {
+    openApp();
+    await tap("Use a different Work Code", 90);
+    await sleep(3000);
+    must(!serviceIsOn(), "The location service is still on");
+    adb("shell", "am", "force-stop", app);
+    openApp();
+    await find((node) => node.text === "Open Assigned Work", "Open Assigned Work", 90);
+    await sleep(10000);
+    must(!screen().some((node) => node.text === "Stop Location Proof"), "The work opened again by itself");
+    must(!notice(), "A notice came although he left the work himself");
+    await none("after he left the work");
   });
   console.log("\nPhone background check passed.");
 } catch (error) {
