@@ -1961,7 +1961,9 @@ export function App() {
       setWorkCode(saved.workCode);
       setIsWorkLoading(true);
       try {
-        noteLastStop(await refreshAssignedWork(saved.mobileNumber, saved.workCode));
+        const rows = await refreshAssignedWork(saved.mobileNumber, saved.workCode);
+        noteLastStop(rows);
+        if (rows.length === 0) void forgetOpenWork();
       } catch (error) {
         if (error instanceof DriverApiError && !error.retryable) {
           setWorkCode("");

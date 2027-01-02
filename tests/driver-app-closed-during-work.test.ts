@@ -29,6 +29,7 @@ describe("driver app closed during work", () => {
     expect(getStopCause({ by: "process", arrivedAt: at, at: at + 60_000 }, closings)).toBe("error");
     expect(getStopCause({ by: "process", arrivedAt: at, at: at + 60_000 }, [])).toBe("phone");
     expect(getStopCause({ by: "screen", arrivedAt: at, at: at + 60_000 }, closings)).toBe("swiped");
+    expect(getStopCause({ by: "start", arrivedAt: at, at: at + 60_000 }, closings)).toBe("other");
   });
 
   it("explains it in English and Telugu", () => {

@@ -31,6 +31,10 @@ class KoothaPhoneModule : Module() {
       LocationWatch.closedSoon(context)
     }
 
+    Function("locationDidNotStart") {
+      LocationWatch.didNotStart(context)
+    }
+
     Function("takeLastStop") {
       LocationWatch.takeLastStop(context)
     }

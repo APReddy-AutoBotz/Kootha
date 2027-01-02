@@ -58,15 +58,19 @@ export function keepLocationOn(notice: Notice, closedNotice: Notice, listener: (
       await PermissionsAndroid.request("android.permission.POST_NOTIFICATIONS").catch(() => undefined);
     }
     if (onLocations !== listener) return false;
+    phone?.watchLocation(closedNotice.title, closedNotice.body);
     await Location.startLocationUpdatesAsync(taskName, {
       accuracy: Location.Accuracy.High,
       timeInterval: everyMs,
       distanceInterval: 0,
       foregroundService: { notificationTitle: notice.title, notificationBody: notice.body, notificationColor: "#b83f12", killServiceOnDestroy: true }
     });
-    if (onLocations === listener) phone?.watchLocation(closedNotice.title, closedNotice.body);
     return true;
-  }).catch(() => false);
+  }).catch(() => {
+    // The phone refuses when the driver has already gone to another app. Tell him.
+    if (onLocations === listener) phone?.locationDidNotStart();
+    return false;
+  });
   queue = started;
   return started;
 }

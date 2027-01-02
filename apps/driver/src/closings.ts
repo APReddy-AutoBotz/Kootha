@@ -20,6 +20,7 @@ export function getClosingCause({ reason, details }: Pick<Closing, "reason" | "d
 /** `closings` is newest first. The one that ended the work came right after the last saved place. */
 export function getStopCause(stop: LocationStop, closings: Closing[]): ClosingCause {
   if (stop.by === "screen") return "swiped";
+  if (stop.by === "start") return "other";
   const first = closings.filter((closing) => closing.at > stop.arrivedAt - 5000 && closing.at <= stop.at + 5000).at(-1);
   return first ? getClosingCause(first) : "phone";
 }

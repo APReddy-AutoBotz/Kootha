@@ -11,6 +11,7 @@ type KoothaPhone = {
   locationArrived(): void;
   stopWatching(): void;
   locationWasClosed(): void;
+  locationDidNotStart(): void;
   takeLastStop(): LocationStop | null;
   closings(): Closing[];
   goToBackground(): boolean;

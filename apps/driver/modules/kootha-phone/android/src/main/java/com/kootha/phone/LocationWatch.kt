@@ -25,6 +25,8 @@ internal object LocationWatch {
   private const val SCREEN = "screen"
   /** The whole app was ended. A new one noticed it. */
   private const val PROCESS = "process"
+  /** The phone refused to switch location on, for example because Kootha was not on the screen. */
+  private const val START = "start"
 
   private const val CHANNEL = "kootha-location-stopped"
   private const val ID = 7318
@@ -102,9 +104,13 @@ internal object LocationWatch {
     Handler(Looper.getMainLooper()).postDelayed({ if (!saving) closed(context) }, 5000)
   }
 
+  @Synchronized
+  fun didNotStart(context: Context) {
+    if (end(context, START)) show(context)
+  }
+
   /** Answers false when location was not on, or its end is known already. */
-  private fun end(context: Context): Boolean {
-    val by = if (saving) SCREEN else PROCESS
+  private fun end(context: Context, by: String = if (saving) SCREEN else PROCESS): Boolean {
     saving = false
     val saved = store(context)
     if (!saved.getBoolean("on", false)) return false
