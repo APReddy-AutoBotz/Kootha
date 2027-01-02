@@ -232,7 +232,8 @@ try {
   });
 
   // ------------------------------------------------ closed during the work
-  const notice = () => /Location has stopped/.test(adb("shell", "dumpsys", "notification", "--noredact"));
+  // Only notices that are shown now. The list also names channels and old notices.
+  const notice = () => /NotificationRecord\(0x[0-9a-f]+: pkg=com\.kootha\.driver user=\S+ id=7318 /.test(adb("shell", "dumpsys", "notification", "--noredact"));
   async function tapTheNotice() {
     adb("shell", "cmd", "statusbar", "expand-notifications");
     for (let attempt = 0; attempt < 15; attempt += 1) {
@@ -262,7 +263,7 @@ try {
     must(task, "The app is not in the list of recent apps");
     adb("shell", "am", "stack", "remove", task[1]);
     for (let second = 0; second < 20 && !notice(); second += 1) await sleep(1000);
-    must(notice(), "The driver was not told");
+    must(notice(), "The driver was not told: " + adb("shell", "dumpsys", "notification", "--noredact").split("\n").filter((line) => line.includes("kootha")).slice(0, 12).join("\n"));
     must(!serviceIsOn(), "The location service is still on after swiping the app away");
     await none("after the app was swiped away");
   });
