@@ -5,6 +5,7 @@ import { canStartMobileLocationProof } from "@kootha/shared";
 import {
   DriverApiError,
   getForegroundLocationDecision,
+  getLocationStatusAfterWorkAction,
   maxLocationSyncRetries,
   shouldBufferLocationFailure,
 } from "../apps/driver/src/locationProof";
@@ -18,7 +19,7 @@ const source = ts.createSourceFile(
 );
 const handlerNames = [
   "recordCurrentLocationPoint", "refreshBufferedLocationSummary", "handleStartLocationProof",
-  "refreshActiveLocationAuthorization",
+  "refreshActiveLocationAuthorization", "handleWorkAction",
 ];
 const handlers: string[] = [];
 function collect(node: ts.Node) {
@@ -39,7 +40,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-function harness() {
+function harness(changes: Record<string, unknown> = {}) {
   const work = {
     ad_work_id: "fake-work", ad_work_day_id: "fake-day", assignment_id: "fake-assignment",
     driver_id: "fake-driver", vehicle_id: "fake-vehicle", mobile_tracking_status: "running",
@@ -50,6 +51,7 @@ function harness() {
     "setPendingOfflineCount", "setLastSavedLocationTime", "setLocationHealthStatus",
     "setLocationMessage", "setLocationPointCount", "setLastLocationUpdate", "setLastSyncTime",
     "setLocationStatus", "setIsLocationBusy", "setWorkRows", "setWorkMessage", "setLocationSessionId",
+    "setWorkMessageAction", "setIsWorkLoading", "setCompletionNote", "setIssueNote",
   ].map((key) => [key, vi.fn()]));
   const deps = {
     ...state,
@@ -94,13 +96,22 @@ function harness() {
       { captured_at: "2026-09-12T00:00:00.000Z", sync_status: "pending", retry_count: 0 },
     ]),
     syncBufferedLocationPointsForWork: vi.fn().mockResolvedValue(undefined),
-    driverLabels: { locationSavedOffline: "Location Saved Offline", locationProofRunning: "Location Proof Running" },
+    completionNote: "", issueNote: "", proofNote: "", proofArea: "", proofType: "other",
+    currentStatus: "running", locationSessionId: "fake-session", pendingOfflineCount: 0,
+    validateDriverExecutionAction: () => [],
+    saveWorkAction: vi.fn().mockResolvedValue(undefined),
+    refreshAssignedWork: vi.fn().mockResolvedValue([work]),
+    getLocationStatusAfterWorkAction,
+    locationGoesOn: { current: false },
+    driverLabels: { locationProofStopped: "Location Proof Stopped", workCompleted: "Work Completed", locationSavedOffline: "Location Saved Offline", locationProofRunning: "Location Proof Running" },
   };
-  const run = new Function(...Object.keys(deps), handlerJs + "\nreturn { " + handlerNames.join(",") + " };")(
-    ...Object.values(deps),
+  const scope = { ...deps, ...changes };
+  const run = new Function(...Object.keys(scope), handlerJs + "\nreturn { " + handlerNames.join(",") + " };")(
+    ...Object.values(scope),
   ) as {
+    handleWorkAction: (action: string) => Promise<void>;
     recordCurrentLocationPoint: (sessionId: string, showMessage?: boolean, status?: string, position?: unknown) => Promise<boolean>;
-    handleStartLocationProof: () => Promise<void>;
+    handleStartLocationProof: (hasAgreed?: boolean) => Promise<void>;
   };
   return { deps, state, run };
 }
@@ -265,5 +276,52 @@ describe("phone capture cancellation across asynchronous storage", () => {
     expect(state.setLocationSessionId).not.toHaveBeenCalled();
     expect(state.setLocationMessage).not.toHaveBeenCalled();
     expect(state.setIsLocationBusy).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe("location after a break or a reported problem", () => {
+  const askToStart = "Allow Location Proof, then choose Start Location Proof.";
+
+  it.each(["take_break", "issue"])("goes on by itself when it was on before: %s", async (action) => {
+    const { deps, state, run } = harness();
+    await run.handleWorkAction(action);
+    expect(deps.locationGoesOn.current).toBe(true);
+    await run.handleWorkAction("resume");
+    expect(deps.locationGoesOn.current).toBe(true);
+    expect(state.setLocationMessage).not.toHaveBeenCalledWith(askToStart);
+  });
+
+  it("stays off when the driver had stopped it, and then the app asks him", async () => {
+    const { deps, state, run } = harness({ locationStatus: "stopped" });
+    await run.handleWorkAction("take_break");
+    await run.handleWorkAction("resume");
+    expect(deps.locationGoesOn.current).toBe(false);
+    expect(state.setLocationMessage).toHaveBeenLastCalledWith(askToStart);
+  });
+
+  it("goes on after the app was closed during the break, but not when he stopped it then", async () => {
+    for (const [onPhone, atServer, goesOn] of [["paused", "paused", true], ["stopped", "paused", false], ["paused", "stopped", false]] as const) {
+      const { deps, run } = harness({ locationStatus: onPhone });
+      deps.currentWork.mobile_tracking_status = atServer;
+      await run.handleWorkAction("resume");
+      expect(deps.locationGoesOn.current).toBe(goesOn);
+    }
+  });
+
+  it("is over when the work ends", async () => {
+    const { deps, run } = harness();
+    deps.locationGoesOn.current = true;
+    await run.handleWorkAction("end");
+    expect(deps.locationGoesOn.current).toBe(false);
+  });
+
+  it("never starts the first time without the driver's agreement", async () => {
+    const { deps, state, run } = harness({ locationUnderstanding: true, locationAgreement: false });
+    await run.handleStartLocationProof();
+    expect(deps.startMobileTracking).not.toHaveBeenCalled();
+    expect(state.setLocationMessage).toHaveBeenLastCalledWith("Read and allow Location Proof first.");
+    // After a break he has agreed already.
+    await run.handleStartLocationProof(true);
+    expect(deps.startMobileTracking).toHaveBeenCalledOnce();
   });
 });

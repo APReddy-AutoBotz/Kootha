@@ -82,6 +82,7 @@ const telugu: Record<string, string> = {
   "waiting to sync": "పంపాల్సి ఉంది",
   "Synced": "అన్నీ పంపాం",
   "It continues while you use other apps or lock the phone": "మీరు వేరే యాప్‌లు వాడినా, ఫోన్ లాక్ చేసినా లొకేషన్ కొనసాగుతుంది",
+  "It pauses during a break and goes on when you continue work": "విరామంలో ఆగుతుంది, పని కొనసాగించినప్పుడు మళ్లీ మొదలవుతుంది",
   "It stops when you close the app": "యాప్ మూసినప్పుడు ఆగుతుంది",
   "Syncing Location Proof": "లొకేషన్ ఆధారం పంపుతోంది",
   "Location Synced": "లొకేషన్ పంపాం",

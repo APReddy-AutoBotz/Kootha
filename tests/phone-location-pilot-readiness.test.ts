@@ -128,13 +128,13 @@ describe("phone location pilot software readiness", () => {
 
   it("requires fresh Location Proof consent whenever the assigned work changes", () => {
     expect(driverAppSource).toMatch(
-      /useEffect\(\(\) => \{\s*setLocationUnderstanding\(false\);\s*setLocationAgreement\(false\);\s*\}, \[currentWork\?\.ad_work_day_id\]\);/,
+      /useEffect\(\(\) => \{\s*setLocationUnderstanding\(false\);\s*setLocationAgreement\(false\);\s*locationGoesOn\.current = false;\s*\}, \[currentWork\?\.ad_work_day_id\]\);/,
     );
   });
 
   it("revalidates active work before asking Android for permission and clears revoked work", () => {
     const startHandler = driverAppSource.slice(
-      driverAppSource.indexOf("async function handleStartLocationProof()"),
+      driverAppSource.indexOf("async function handleStartLocationProof("),
       driverAppSource.indexOf("async function handleStopLocationProof"),
     );
 

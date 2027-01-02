@@ -312,6 +312,19 @@ try {
     adb("shell", "wm", "dismiss-keyguard");
   });
 
+  await step("A break stops location, and it goes on by itself when he continues", async () => {
+    openApp();
+    await tap("Take Break", 90);
+    await sleep(4000);
+    must(!serviceIsOn(), "The location service is still on during the break");
+    await none("during the break");
+    await tap("Resume Work", 90);
+    await more(1, "after the break");
+    must(serviceIsOn(), "The location service did not start again after the break");
+    adb("shell", "input", "keyevent", "3");
+    await more(2, "in the background after the break");
+  });
+
   await step("It stops when he stops it", async () => {
     openApp();
     await tap("Stop Location Proof", 90);

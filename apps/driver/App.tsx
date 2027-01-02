@@ -986,10 +986,20 @@ export function App() {
     }
   };
 
+  // Location was on when a break or a problem interrupted the work. The driver has
+  // agreed to it for this work, so it goes on by itself when he continues.
+  const locationGoesOn = useRef(false);
   useEffect(() => {
     setLocationUnderstanding(false);
     setLocationAgreement(false);
+    locationGoesOn.current = false;
   }, [currentWork?.ad_work_day_id]);
+
+  useEffect(() => {
+    if (currentStatus !== "running" || !locationGoesOn.current) return;
+    locationGoesOn.current = false;
+    void handleStartLocationProof(true);
+  }, [currentStatus]);
 
   useEffect(() => {
     if (!locationSessionId || locationStatus !== "running" || currentStatus !== "running") {
@@ -1563,12 +1573,12 @@ export function App() {
     return true;
   }
 
-  async function handleStartLocationProof() {
+  async function handleStartLocationProof(hasAgreed = locationUnderstanding && locationAgreement) {
     if (!currentWork) {
       return;
     }
 
-    if (!locationUnderstanding || !locationAgreement) {
+    if (!hasAgreed) {
       setLocationMessage("Read and allow Location Proof first.");
       return;
     }
@@ -1670,6 +1680,7 @@ export function App() {
     }
 
     const localStopStatus: TrackingSessionStatus = stopReason === "break_started" ? "paused" : "stopped";
+    locationGoesOn.current = false;
 
     try {
       setIsLocationBusy(true);
@@ -1733,6 +1744,15 @@ export function App() {
         areaPlaceName: action === "add_proof_note" ? proofArea : undefined,
         proofType: action === "add_proof_note" ? proofType : undefined
       });
+      if (action === "take_break" || action === "issue") {
+        locationGoesOn.current ||= locationStatus === "running";
+      } else if (action === "resume") {
+        // The app may have been closed during the break. Only location that was running
+        // is paused at the server.
+        locationGoesOn.current ||= locationStatus === "paused" && currentWork.mobile_tracking_status === "paused";
+      } else if (action === "end") {
+        locationGoesOn.current = false;
+      }
       const statusAfterAction = getLocationStatusAfterWorkAction(action, locationStatus);
       if (locationSessionId && statusAfterAction !== locationStatus) {
         setLocationStatus(statusAfterAction);
@@ -1741,7 +1761,7 @@ export function App() {
           ? "Location Proof paused during break."
           : driverLabels.locationProofStopped + ".");
       }
-      if ((action === "start" || action === "resume") && currentWork.mobile_location_proof_required) {
+      if ((action === "start" || action === "resume") && currentWork.mobile_location_proof_required && !locationGoesOn.current) {
         setLocationMessage("Allow Location Proof, then choose Start Location Proof.");
       }
       await refreshAssignedWork();
