@@ -237,7 +237,7 @@ try {
     await sleep(60000);
     const after = await times(from);
     console.log("     " + after.length + " places in 40 s without and 60 s with a signal, longest gap " + longestGap(after) + " s");
-    must(after.length >= 4 && longestGap(after) <= 45, "Places are missing after the signal came back");
+    must(after.length >= 4 && longestGap(after) <= 45, "Places are missing after the signal came back: " + JSON.stringify(await api(serviceKey, "GET", "/rest/v1/location_points?select=recorded_at,created_at&order=recorded_at&ad_work_day_id=eq." + job.dayId + "&recorded_at=gte." + from)));
   });
 
   await step("Location continues with the phone locked", async () => {
@@ -385,7 +385,7 @@ try {
   try { picture("failed"); } catch { /* no picture then */ }
   try {
     console.error("On the screen: " + screen().map((node) => node.text).filter(Boolean).join(" | ").slice(0, 600));
-    console.error(adb("logcat", "-d", "-v", "time").split("\n").filter((line) => /ReactNativeJS|TaskService|LocationTask|AndroidRuntime|kootha|(Killing|Start proc|died).*gms.persistent|Killing.*anr/.test(line)).slice(-150).map((line) => line.slice(0, 220)).join("\n"));
+    console.error(adb("logcat", "-d", "-v", "time").split("\n").filter((line) => /ReactNativeJS|TaskService|LocationTask|AndroidRuntime: FATAL|E\/AndroidRuntime|kootha|(Killing|Start proc|died).*gms.persistent|Killing.*anr/.test(line) && !/NodeInfoDumper|WindowManager/.test(line)).slice(-150).map((line) => line.slice(0, 220)).join("\n"));
   } catch { /* nor a log */ }
 } finally {
   moving = false;
