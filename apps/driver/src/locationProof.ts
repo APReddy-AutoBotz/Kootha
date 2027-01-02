@@ -278,17 +278,22 @@ export function mergeBufferedLocationPoint(
   return [...points, point];
 }
 
+/**
+ * Only a refusal by the server counts as a try. Without a signal the places wait, and go
+ * out by themselves when it is back, however long that takes.
+ */
 export function markLocationPointsFailed(
   points: BufferedLocationPoint[],
   clientPointIds: Iterable<string>,
   attemptedAt: string,
+  refused = true,
 ): BufferedLocationPoint[] {
   const failedClientIds = new Set(clientPointIds);
   return points.map((point) => failedClientIds.has(point.client_point_id)
     ? {
         ...point,
         sync_status: "sync_failed",
-        retry_count: point.retry_count + 1,
+        retry_count: point.retry_count + (refused ? 1 : 0),
         last_sync_attempt_at: attemptedAt,
       }
     : point);

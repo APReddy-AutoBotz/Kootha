@@ -476,6 +476,16 @@ describe("phone location pilot software readiness", () => {
     );
   });
 
+  it("never gives up on places that only waited for a signal", () => {
+    let buffered = [fakePoint("point-fake-1"), fakePoint("point-fake-2")];
+    for (let minute = 0; minute < 300; minute += 1) {
+      buffered = markLocationPointsFailed(buffered, ["point-fake-1", "point-fake-2"], "2026-08-23T00:00:00.000Z", false);
+    }
+    expect(buffered.every((point) => point.sync_status === "sync_failed")).toBe(true);
+    expect(selectLocationPointsForSync(buffered, false)).toHaveLength(2);
+    expect(driverAppSource).toContain("markBufferedLocationPointsFailed(retryable, false)");
+  });
+
   it("drops malformed buffer entries instead of retrying untrusted local data", () => {
     const valid = fakePoint("point-fake-1");
     const invalidRetry = fakePoint("point-fake-2", { retry_count: -1 });

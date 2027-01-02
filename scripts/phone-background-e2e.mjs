@@ -47,9 +47,10 @@ const relay = new Worker(`
   const net = require("node:net");
   const { parentPort, workerData } = require("node:worker_threads");
   const wires = new Set();
-  let signal = true;
+  let signal = "good";
   net.createServer((phone) => {
-    const wire = { dead: !signal };
+    if (signal === "none") { phone.destroy(); return; }
+    const wire = { dead: signal === "silent" };
     const server = net.connect(workerData, "127.0.0.1");
     for (const [from, to] of [[phone, server], [server, phone]]) {
       from.on("data", (chunk) => { if (!wire.dead) to.write(chunk); });
@@ -58,7 +59,7 @@ const relay = new Worker(`
     }
     wires.add(wire);
   }).listen(0, "127.0.0.1", function () { parentPort.postMessage(this.address().port); });
-  parentPort.on("message", (on) => { signal = on; if (!on) for (const wire of wires) wire.dead = true; });
+  parentPort.on("message", (now) => { signal = now; if (now !== "good") for (const wire of wires) wire.dead = true; });
 `, { eval: true, workerData: Number(new URL(apiUrl).port) });
 const relayPort = await new Promise((resolve) => { relay.once("message", resolve); });
 
@@ -112,7 +113,9 @@ async function allow() {
     const shown = screen();
     const battery = shown.some((node) => /run in (the )?background/i.test(node.text));
     if (battery) { picture("battery-question"); batteryAsked = true; }
-    const button = shown.find((node) => (battery ? /^(Deny|DENY|Don.t allow)$/ : /^(While using the app|Allow|WHILE USING THE APP|ALLOW)$/).test(node.text));
+    // Newer phones also offer Google's Location Accuracy. GPS alone must be enough.
+    const google = shown.some((node) => node.text.includes("Location Accuracy"));
+    const button = shown.find((node) => (google ? /^No,? thanks$/i : battery ? /^(Deny|DENY|Don.t allow)$/ : /^(While using the app|Allow|WHILE USING THE APP|ALLOW)$/).test(node.text));
     if (button) tapAt(button);
     await sleep(1500);
   }
@@ -228,16 +231,18 @@ try {
     adb("shell", "cmd", "statusbar", "collapse");
   });
 
-  await step("A lost signal holds location up only for a moment", async () => {
+  await step("After three minutes without a signal, every place arrives by itself", async () => {
     await more(1, "before the signal was lost");
     const from = new Date().toISOString();
-    relay.postMessage(false);
+    relay.postMessage("silent"); // requests get no answer at all
     await sleep(40000);
-    relay.postMessage(true); // for new connections. The old ones stay dead.
+    relay.postMessage("none"); // requests fail at once
+    await sleep(140000);
+    relay.postMessage("good"); // for new connections. The old ones stay dead.
     await sleep(60000);
     const after = await times(from);
-    console.log("     " + after.length + " places in 40 s without and 60 s with a signal, longest gap " + longestGap(after) + " s");
-    must(after.length >= 4 && longestGap(after) <= 45, "Places are missing after the signal came back: " + JSON.stringify(await api(serviceKey, "GET", "/rest/v1/location_points?select=recorded_at,created_at&order=recorded_at&ad_work_day_id=eq." + job.dayId + "&recorded_at=gte." + from)));
+    console.log("     " + after.length + " places in 3 minutes without and 1 with a signal, longest gap " + longestGap(after) + " s");
+    must(after.length >= 10 && longestGap(after) <= 45, "Places are missing after the signal came back: " + JSON.stringify(await api(serviceKey, "GET", "/rest/v1/location_points?select=recorded_at,created_at&order=recorded_at&ad_work_day_id=eq." + job.dayId + "&recorded_at=gte." + from)));
   });
 
   await step("Location continues with the phone locked", async () => {
@@ -316,7 +321,7 @@ try {
     await more(1, "after starting again");
     adb("shell", "input", "keyevent", "3");
     await sleep(2000);
-    const task = adb("shell", "am", "stack", "list").match(/taskId=(\d+): com\.kootha\.driver/);
+    const task = adb("shell", "dumpsys", "activity", "recents").match(/Task\{\S+ #(\d+) [^}]*com\.kootha\.driver/);
     must(task, "The app is not in the list of recent apps");
     adb("shell", "am", "stack", "remove", task[1]);
     for (let second = 0; second < 20 && !notice(); second += 1) await sleep(1000);

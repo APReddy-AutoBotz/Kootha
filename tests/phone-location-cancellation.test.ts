@@ -17,6 +17,7 @@ const source = ts.createSourceFile(
 );
 const handlerNames = [
   "recordCurrentLocationPoint", "refreshBufferedLocationSummary", "handleStartLocationProof",
+  "refreshActiveLocationAuthorization",
 ];
 const handlers: string[] = [];
 function collect(node: ts.Node) {
@@ -41,6 +42,7 @@ function harness() {
   const work = {
     ad_work_id: "fake-work", ad_work_day_id: "fake-day", assignment_id: "fake-assignment",
     driver_id: "fake-driver", vehicle_id: "fake-vehicle", mobile_tracking_status: "running",
+    mobile_tracking_session_id: "fake-session",
     execution_status: "running", mobile_location_proof_required: true,
   };
   const state = Object.fromEntries([
@@ -63,13 +65,13 @@ function harness() {
     toDriverErrorMessage: (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback,
     getForegroundLocationDecision, canStartMobileLocationProof, DriverApiError,
     maxLocationSyncRetries, shouldBufferLocationFailure,
-    refreshActiveLocationAuthorization: vi.fn().mockResolvedValue(work),
     loadAssignedWork: vi.fn().mockResolvedValue([work]),
     startMobileTracking: vi.fn().mockResolvedValue({ tracking_session_id: "fake-session", status: "running" }),
     Location: {
       Accuracy: { Balanced: 3, High: 4 },
       getForegroundPermissionsAsync: vi.fn().mockResolvedValue({ granted: true }),
       requestForegroundPermissionsAsync: vi.fn().mockResolvedValue({ granted: true }),
+      enableNetworkProviderAsync: vi.fn().mockRejectedValue(new Error("The driver said no")),
       getCurrentPositionAsync: vi.fn().mockResolvedValue({
         timestamp: Date.now(), coords: { latitude: 0, longitude: 0, accuracy: 5, speed: null, heading: null },
       }),
@@ -126,7 +128,7 @@ describe("phone capture cancellation across asynchronous storage", () => {
     try {
       nowSpy.mockReturnValue(1_000_000);
       // The first attempt hangs forever on its authorization request.
-      deps.refreshActiveLocationAuthorization.mockImplementationOnce(() => new Promise(() => undefined));
+      deps.loadAssignedWork.mockImplementationOnce(() => new Promise(() => undefined));
       void run.recordCurrentLocationPoint("fake-session");
       await Promise.resolve();
       expect(deps.locationCaptureInFlight.current).toBe(true);
@@ -134,12 +136,12 @@ describe("phone capture cancellation across asynchronous storage", () => {
       // Within the limit, a new tick is skipped.
       nowSpy.mockReturnValue(1_000_000 + 60_000);
       expect(await run.recordCurrentLocationPoint("fake-session")).toBe(false);
-      expect(deps.refreshActiveLocationAuthorization).toHaveBeenCalledTimes(1);
+      expect(deps.loadAssignedWork).toHaveBeenCalledTimes(1);
 
       // Past the limit, a fresh attempt runs and buffers its point offline.
       nowSpy.mockReturnValue(1_000_000 + 121_000);
       expect(await run.recordCurrentLocationPoint("fake-session")).toBe(true);
-      expect(deps.refreshActiveLocationAuthorization).toHaveBeenCalledTimes(2);
+      expect(deps.loadAssignedWork).toHaveBeenCalledTimes(2);
       expect(deps.saveBufferedLocationPoint).toHaveBeenCalledOnce();
       expect(deps.locationCaptureInFlight.current).toBe(false);
     } finally {
@@ -149,7 +151,7 @@ describe("phone capture cancellation across asynchronous storage", () => {
 
   it("keeps a place that arrives while the one before is still being sent", async () => {
     const { deps, run } = harness();
-    deps.refreshActiveLocationAuthorization.mockImplementationOnce(() => new Promise(() => undefined));
+    deps.loadAssignedWork.mockImplementationOnce(() => new Promise(() => undefined));
     void run.recordCurrentLocationPoint("fake-session");
     await Promise.resolve();
     const position = { timestamp: Date.now(), coords: {} };
@@ -164,6 +166,19 @@ describe("phone capture cancellation across asynchronous storage", () => {
     await run.recordCurrentLocationPoint("fake-session", false, "running", { timestamp: Date.now(), coords: { accuracy: 5 } });
     expect(deps.Location.getCurrentPositionAsync).not.toHaveBeenCalled();
     expect(deps.recordMobileLocationPoint).toHaveBeenCalledOnce();
+  });
+
+  it("keeps every place without a signal, also when location was started after the work was opened", async () => {
+    const { deps, run } = harness();
+    // The loaded work is from before Start Location Proof.
+    Object.assign(deps.currentWork, { mobile_tracking_status: "not_started", mobile_tracking_session_id: null });
+    deps.loadAssignedWork.mockRejectedValue(new TypeError("Network request timed out"));
+    const place = { timestamp: Date.now(), coords: { accuracy: 5 } };
+    expect(await run.recordCurrentLocationPoint("fake-session", false, "running", place)).toBe(true);
+    expect(deps.saveBufferedLocationPoint).toHaveBeenCalledOnce();
+    // After Break or Stop nothing is collected.
+    expect(await run.recordCurrentLocationPoint("fake-session", false, "paused", place)).toBe(false);
+    expect(deps.saveBufferedLocationPoint).toHaveBeenCalledOnce();
   });
 
   it("retains offline saving and pending counts for a still-authorized capture", async () => {

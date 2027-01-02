@@ -850,12 +850,13 @@ async function saveBufferedLocationPoint(...points: BufferedLocationPoint[]) {
   await changeBufferedLocationPoints((current) => points.reduce(mergeBufferedLocationPoint, current));
 }
 
-async function markBufferedLocationPointsFailed(points: BufferedLocationPoint[]) {
+async function markBufferedLocationPointsFailed(points: BufferedLocationPoint[], refused = true) {
   const attemptedAt = new Date().toISOString();
   await changeBufferedLocationPoints((current) => markLocationPointsFailed(
     current,
     points.map((point) => point.client_point_id),
     attemptedAt,
+    refused,
   ));
 }
 
@@ -1219,7 +1220,7 @@ export function App() {
           return;
         }
         if (shouldBufferLocationFailure(error)) {
-          await markBufferedLocationPointsFailed(retryable);
+          await markBufferedLocationPointsFailed(retryable, false);
         }
         const failed = await pruneBufferedLocationPointsForWork(work, trackingSessionId);
         if (!isCurrentSync()) {
@@ -1319,7 +1320,9 @@ export function App() {
           trackingStatus,
           executionStatus: work.execution_status,
         }, true);
-        return offlineDecision === "capture" ? work : null;
+        // Without a signal only this phone knows that location is running. The loaded
+        // work may still be from before the start, and every place would be thrown away.
+        return offlineDecision === "capture" ? { ...work, mobile_tracking_status: trackingStatus } : null;
       }
 
       setWorkRows([]);
@@ -1420,7 +1423,7 @@ export function App() {
       let locationFixTimer: ReturnType<typeof setTimeout> | null = null;
       try {
         position = receivedPosition ?? await Promise.race([
-          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false }),
           new Promise<never>((_resolve, reject) => {
             locationFixTimer = setTimeout(() => {
               locationFix.timedOut = true;
@@ -1593,6 +1596,9 @@ export function App() {
         return;
       }
 
+      // Google may ask to switch on Location Accuracy. The phone asks one thing after the
+      // other, before location starts. A "no" is fine: then only GPS is used.
+      await Location.enableNetworkProviderAsync().catch(() => undefined);
       await askToStayAwake();
       if (startGeneration !== locationCaptureGeneration.current) {
         return;

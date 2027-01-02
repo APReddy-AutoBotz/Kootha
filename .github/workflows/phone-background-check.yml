@@ -15,8 +15,15 @@ permissions:
 
 jobs:
   phone-background:
+    name: phone-background${{ matrix.android != 14 && format('-android-{0}', matrix.android) || '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: 14, api: 34 }
+          - { android: 16, api: 36 }
     env:
       CI: "1"
       EXPO_NO_TELEMETRY: "1"
@@ -55,7 +62,7 @@ jobs:
       - name: Use the app like a driver
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -66,6 +73,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phone-background-screens
+          name: phone-background-screens-${{ matrix.android }}
           path: output/phone-background-check/
           if-no-files-found: ignore
