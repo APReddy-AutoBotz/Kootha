@@ -43,5 +43,10 @@
         "typescript": "^5.7.3",
         "vite": "^6.1.0",
         "vitest": "^3.0.5"
+    },
+    "pnpm": {
+        "patchedDependencies": {
+            "expo-location@18.0.10": "patches/expo-location@18.0.10.patch"
+        }
     }
 }

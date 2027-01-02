@@ -253,7 +253,7 @@ try {
   };
   const wakeUp = () => adb("shell", "dumpsys", "deviceidle", "unforce");
 
-  await step("No place is lost when the phone sleeps with battery saving on", async () => {
+  await step("Location continues when the phone sleeps with battery saving on", async () => {
     const from = new Date().toISOString();
     sleepDeeply();
     await sleep(150000);
@@ -262,6 +262,7 @@ try {
     await sleep(45000);
     const after = await times(from);
     console.log("     " + whileAsleep.length + " arrived while asleep, " + after.length + " after waking up, longest gap " + longestGap(after) + " s");
+    must(whileAsleep.length >= 4, "Only " + whileAsleep.length + " places arrived while the phone was asleep");
     must(after.length >= 5 && longestGap(after) <= 60, "Places from the sleep are missing");
   });
 

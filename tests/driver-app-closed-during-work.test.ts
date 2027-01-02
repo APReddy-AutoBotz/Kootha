@@ -53,6 +53,12 @@ describe("driver app closed during work", () => {
     for (const limit of ["connectTimeout", "readTimeout", "writeTimeout", "withReadTimeout"]) expect(code).toMatch(new RegExp(limit + "\\([1-9]"));
   });
 
+  it("takes each place directly while the app runs, not through Android's job scheduler", () => {
+    const version = (JSON.parse(readFileSync("node_modules/expo-location/package.json", "utf8")) as { version: string }).version;
+    const patch = readFileSync("patches/expo-location@" + version + ".patch", "utf8");
+    expect(patch).toMatch(/^\+ +if \(mService != null\) \{\n\+ +executeTaskWithLocationBundles\(fresh\)/m);
+  });
+
   it("opens only today's work again, and forgets everything else", async () => {
     await keepOpenWork({ mobileNumber: "9000000000", workCode: "FAKE00", workDate: "2027-01-02" });
     expect(await readOpenWork("2027-01-02")).toEqual({ mobileNumber: "9000000000", workCode: "FAKE00", workDate: "2027-01-02" });
