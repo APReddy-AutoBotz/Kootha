@@ -62,6 +62,8 @@ if errorlevel 1 (
   git status --short --untracked-files=no >> "%LOG%" 2>&1
   goto :failed
 )
+rem The check above found no real change, so this only repairs line endings.
+git checkout HEAD -- apps/driver/package.json >> "%LOG%" 2>&1 || goto :failed
 git fetch origin >> "%LOG%" 2>&1 || goto :failed
 set "FROM=origin/main"
 git rev-parse --verify --quiet "origin/%TRYBRANCH%" >nul 2>&1
