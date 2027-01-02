@@ -46,11 +46,16 @@ function screen() {
     try {
       adb("shell", "uiautomator", "dump", "/sdcard/ui.xml");
       const xml = adb("shell", "cat", "/sdcard/ui.xml");
-      return [...xml.matchAll(/<node [^>]*>/g)].map(([node]) => {
+      const nodes = [...xml.matchAll(/<node [^>]*>/g)].map(([node]) => {
         const read = (name) => (node.match(new RegExp(name + '="([^"]*)"')) ?? ["", ""])[1].replaceAll("&apos;", "'").replaceAll("&amp;", "&");
         const [x1, y1, x2, y2] = (read("bounds").match(/\d+/g) ?? [0, 0, 0, 0]).map(Number);
         return { text: read("text") || read("content-desc"), hint: read("hint"), type: read("class"), x: Math.round((x1 + x2) / 2), y: Math.round((y1 + y2) / 2), height: y2 - y1 };
       });
+      // On a slow test machine the emulator's own home screen may hang. Ours must not.
+      const hanging = nodes.some((node) => / isn.t responding$/.test(node.text) && !node.text.includes("Kootha"));
+      const wait = nodes.find((node) => node.text === "Wait");
+      if (!hanging || !wait) return nodes;
+      tapAt(wait);
     } catch { /* the screen was still moving */ }
   }
   return [];
@@ -142,6 +147,8 @@ try {
   adb("reverse", "tcp:54321", "tcp:54321");
   adb("install", "-r", apk);
   adb("shell", "settings", "put", "secure", "location_mode", "3");
+  // A hanging home screen of the emulator is restarted without a question on the screen.
+  adb("shell", "settings", "put", "global", "hide_error_dialogs", "1");
   void drive();
 
   await step("The driver opens his work and starts location", async () => {
