@@ -19,6 +19,7 @@ let queue: Promise<unknown> = Promise.resolve();
 TaskManager.defineTask<{ locations?: Location.LocationObject[] }>(taskName, async ({ data }) => {
   // Nobody is listening: the app was closed. Nothing may be collected then, but the
   // driver should know. After a normal stop this shows nothing.
+  console.log("KT task places=" + (data?.locations?.length ?? 0) + " listener=" + Boolean(onLocations));
   if (!onLocations) {
     phone?.locationWasClosed();
     return stopUpdates();

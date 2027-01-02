@@ -204,16 +204,28 @@ function createPublicHeaders(config: { anonKey: string }, json = false) {
   };
 }
 
+let traceCount = 0;
 function fetchDriverApi(url: string, init: RequestInit, timeoutMs?: number) {
+  const id = ++traceCount;
+  const name = url.split("/").pop();
+  console.log("KT fetch start " + id + " " + name);
   return withDriverApiTimeout(
     async (signal) => {
-      const response = await fetch(url, { ...init, signal });
+      let response;
+      try {
+        response = await fetch(url, { ...init, signal });
+      } catch (error) {
+        console.log("KT fetch failed " + id + " " + String(error));
+        throw error;
+      }
+      console.log("KT fetch headers " + id + " " + response.status);
       // fetch resolves once headers arrive. Read the body inside the time
       // limit too: a connection lost mid-body otherwise leaves
       // response.json() waiting forever, which held the location capture
       // lock and silently skipped every later capture (phone retest,
       // 14 Nov 2026).
       const body = await response.text();
+      console.log("KT fetch body " + id);
       return new Response(body, {
         status: response.status,
         statusText: response.statusText,
@@ -1342,6 +1354,7 @@ export function App() {
     trackingStatusOverride: TrackingSessionStatus = locationStatus,
     receivedPosition: Location.LocationObject | null = null,
   ): Promise<boolean> {
+    console.log("KT capture received=" + Boolean(receivedPosition) + " locked=" + locationCaptureInFlight.current + " since=" + (Date.now() - locationCaptureStartedAt.current) + " action=" + workActionInFlight.current + " work=" + Boolean(currentWork));
     // A capture that has held the lock for longer than any legitimate attempt
     // is stuck on a call that never settled. Start a fresh attempt instead of
     // skipping capture until the network returns: in the 14 Nov 2026 retest a
@@ -1391,7 +1404,9 @@ export function App() {
       }
       activeWork = authorizedWork;
 
+      console.log("KT authorized " + captureAttempt);
       const permission = await Location.getForegroundPermissionsAsync();
+      console.log("KT permission " + captureAttempt + " " + permission.granted);
       if (captureGeneration !== locationCaptureGeneration.current) {
         return false;
       }
@@ -1533,6 +1548,7 @@ export function App() {
     } finally {
       // A stuck attempt that settles after a fresh one took over must not
       // release the newer attempt's lock.
+      console.log("KT capture end " + captureAttempt + " of " + locationCaptureAttempt.current);
       if (captureAttempt === locationCaptureAttempt.current) {
         locationCaptureInFlight.current = false;
       }
