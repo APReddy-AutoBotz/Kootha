@@ -206,8 +206,20 @@ try {
     for (const [pid] of pids) try { adb("shell", "kill", "-9", pid); } catch { /* gone */ }
   }
   if (mode === "signal") { console.log("     " + clock() + " signal lost"); relay.postMessage(false); await sleep(40000); relay.postMessage(true); console.log("     " + clock() + " signal back for new connections"); }
+  if (mode.startsWith("long")) {
+    if (mode === "longallow") adb("shell", "dumpsys", "deviceidle", "whitelist", "+" + app);
+    if (mode === "longworking") adb("shell", "am", "set-standby-bucket", app, "working_set");
+    adb("shell", "dumpsys", "battery", "unplug");
+    console.log("     " + clock() + " on battery, allowed to stay awake: " + staysAwake() + ", bucket " + adb("shell", "am", "get-standby-bucket", app).trim() + ", Android " + adb("shell", "getprop", "ro.build.version.release").trim());
+  }
   const before = (await list()).length;
-  await sleep(mode === "plain" ? 240000 : 420000);
+  if (mode.startsWith("long")) {
+    for (let ten = 1; ten <= 5; ten += 1) {
+      await sleep(600000);
+      const rows = (await list()).slice(before).map((row) => Date.parse(row.recorded_at));
+      console.log("     " + clock() + " after " + ten * 10 + " min: " + rows.length + " places, longest gap " + longestGap(rows) + " s, bucket " + adb("shell", "am", "get-standby-bucket", app).trim());
+    }
+  } else await sleep(mode === "plain" ? 240000 : 420000);
   const all = await list();
   console.log("RESULT " + mode + ": " + (all.length - before) + " new places, service still on: " + serviceIsOn());
   for (const row of all) console.log("     place " + row.recorded_at.slice(11, 19) + " saved " + row.created_at.slice(11, 19));

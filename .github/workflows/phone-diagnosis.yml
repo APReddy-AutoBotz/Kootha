@@ -9,10 +9,17 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
-      matrix: { n: [plain1, plain2, plain3, plain4, plain5, plain6, plain7, plain8, google1, google2, google3, signal1, signal2] }
+      matrix:
+        include:
+          - { n: longdeny1, api: 34 }
+          - { n: longworking1, api: 34 }
+          - { n: longdeny2, api: 35 }
+          - { n: longdeny3, api: 36 }
+          - { n: longallow3, api: 36 }
+          - { n: longworking3, api: 36 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,9 +37,11 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          cores: 4
+          ram-size: 4096M
           script: bash -c 'export DIAG_MODE=$(echo ${{ matrix.n }} | tr -d 0-9); set -a; source "$RUNNER_TEMP/supabase.env"; set +a; PHONE_E2E_API_URL="$API_URL" PHONE_E2E_ANON_KEY="${ANON_KEY:-$PUBLISHABLE_KEY}" PHONE_E2E_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY:-$SECRET_KEY}" PHONE_E2E_APK=app/app-release.apk node scripts/phone-diagnosis.mjs'
