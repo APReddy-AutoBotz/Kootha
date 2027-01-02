@@ -345,6 +345,17 @@ try {
     }
     throw new Error("The notice cannot be tapped");
   }
+  const switchLocationOff = () => adb("shell", "cmd", "location", "set-location-enabled", "false");
+  async function sayYesToLocation() {
+    let button;
+    for (let second = 0; second < 90 && !button; second += 1) {
+      await sleep(1000);
+      button = screen().find((node) => /^(Turn on|OK)$/i.test(node.text));
+    }
+    must(button, "The phone did not ask to switch Location on: " + screen().map((node) => node.text).filter(Boolean).join(" | "));
+    picture("switch-location-on");
+    tapAt(button);
+  }
   async function goesOnWithoutACode(reason) {
     await find((node) => node.text === "Stop Location Proof", "the open work, without typing the Work Code", 90);
     await find((node) => node.text.includes(reason), "why location stopped: " + reason, 60);
@@ -388,27 +399,22 @@ try {
     await none("after the phone ended the app");
   });
 
-  await step("One tap continues the work again", async () => {
+  await step("One tap continues the work again, also after Location was switched off meanwhile", async () => {
+    switchLocationOff();
     await tapTheNotice();
+    await sayYesToLocation();
     await goesOnWithoutACode("The phone closed it");
   });
 
   await step("When Location is switched off in the phone, he is told and one tap switches it on", async () => {
     await more(1, "before Location was switched off");
     const before = Date.now();
-    adb("shell", "cmd", "location", "set-location-enabled", "false");
+    switchLocationOff();
     while (Date.now() - before < 420000 && !notice()) await sleep(3000);
     must(notice(), "The driver was not told");
     console.log("     told after " + Math.round((Date.now() - before) / 1000) + " s");
     await tapTheNotice();
-    let button;
-    for (let second = 0; second < 60 && !button; second += 1) {
-      await sleep(1000);
-      button = screen().find((node) => /^(Turn on|OK)$/i.test(node.text));
-    }
-    must(button, "The phone did not ask to switch Location on: " + screen().map((node) => node.text).filter(Boolean).join(" | "));
-    picture("switch-location-on");
-    tapAt(button);
+    await sayYesToLocation();
     await more(2, "after Location was switched on again");
     must(!notice(), "The notice is still shown");
     adb("shell", "input", "keyevent", "3");

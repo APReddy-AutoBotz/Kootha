@@ -1012,18 +1012,19 @@ export function App() {
         ? { title: "లొకేషన్ ఆగింది", body: "పని కొనసాగించడానికి ఇక్కడ నొక్కండి." }
         : { title: "Location has stopped", body: "Tap here to continue your work." },
       (positions) => { void saveReceivedLocation.current(positions); },
-    );
+    ).then(async () => {
+      // It is on already, and the places come as soon as the driver says yes here.
+      if (isLocationOn.current && !(await askToSwitchOnLocation())) setLocationMessage(locationIsOffMessage);
+    });
     return () => { void stopKeepingLocationOn(isAppClosing.current); };
   }, [locationSessionId, locationStatus, currentStatus, locale, currentWork?.ad_work_day_id, locationRestarts]);
 
   // Whatever stopped it, location goes on when the driver opens the app again.
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active" || !isLocationOn.current || Date.now() - lastLocationSavedAt.current <= 90000) return;
-      void askToSwitchOnLocation().then((isOn) => {
-        if (isOn) setLocationRestarts((count) => count + 1);
-        else setLocationMessage(locationIsOffMessage);
-      });
+      if (state === "active" && isLocationOn.current && Date.now() - lastLocationSavedAt.current > 90000) {
+        setLocationRestarts((count) => count + 1);
+      }
     });
     return () => subscription.remove();
   }, []);

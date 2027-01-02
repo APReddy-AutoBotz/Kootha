@@ -1,16 +1,43 @@
 diff --git a/android/src/main/java/expo/modules/location/taskConsumers/LocationTaskConsumer.kt b/android/src/main/java/expo/modules/location/taskConsumers/LocationTaskConsumer.kt
-index e6592852ba2fcd97dcceee0ebd525fb5e5d68c7f..2416100789ac6ce63cc8161a12ed6215d67ed962 100644
+index e6592852ba2fcd97dcceee0ebd525fb5e5d68c7f..bca2982a35d23abcc53cb3e87272abd6e79dbebd 100644
 --- a/android/src/main/java/expo/modules/location/taskConsumers/LocationTaskConsumer.kt
 +++ b/android/src/main/java/expo/modules/location/taskConsumers/LocationTaskConsumer.kt
-@@ -245,6 +245,7 @@ class LocationTaskConsumer(context: Context, taskManagerUtils: TaskManagerUtilsI
+@@ -88,7 +88,8 @@ class LocationTaskConsumer(context: Context, taskManagerUtils: TaskManagerUtilsI
+     } else {
+       try {
+         mLocationClient.lastLocation.addOnCompleteListener { task ->
+-          task.result?.let {
++          // Kootha: reading the result of a failed task would end the app.
++          (if (task.isSuccessful) task.result else null)?.let {
+             deferLocations(listOf(it))
+             maybeReportDeferredLocations()
+           }
+@@ -126,10 +127,8 @@ class LocationTaskConsumer(context: Context, taskManagerUtils: TaskManagerUtilsI
+       return
+     }
+ 
+-    if (!LocationHelpers.isAnyProviderAvailable(context)) {
+-      Log.w(TAG, "There is no location provider available")
+-      return
+-    }
++    // Kootha: also asks for places while Location is switched off in the phone. They then
++    // come by themselves as soon as the driver switches it on.
+     val task = mTask ?: run {
+       Log.w(TAG, "Could not find a location task for the location update")
+       return
+@@ -245,14 +244,18 @@ class LocationTaskConsumer(context: Context, taskManagerUtils: TaskManagerUtilsI
      }
      val context = context.applicationContext
      val data: MutableList<PersistableBundle> = ArrayList()
 +    val fresh = ArrayList<Bundle>()
      for (location in mDeferredLocations) {
-       val timestamp = location.time
+-      val timestamp = location.time
++      // Kootha: not location.time. When the clock of the phone is set back, all places
++      // would be left out until the old time is reached again.
++      val timestamp = location.elapsedRealtimeNanos
  
-@@ -253,6 +254,7 @@ class LocationTaskConsumer(context: Context, taskManagerUtils: TaskManagerUtilsI
+       // Some devices may broadcast the same location multiple times (mostly twice) so we're filtering out these locations,
+       // so only one location at the specific timestamp can schedule a job.
        if (timestamp > sLastTimestamp) {
          val bundle = LocationResponse(location).toBundle(PersistableBundle::class.java)
          data.add(bundle)
@@ -18,7 +45,7 @@ index e6592852ba2fcd97dcceee0ebd525fb5e5d68c7f..2416100789ac6ce63cc8161a12ed6215
          sLastTimestamp = timestamp
        }
      }
-@@ -262,6 +264,12 @@ class LocationTaskConsumer(context: Context, taskManagerUtils: TaskManagerUtilsI
+@@ -262,6 +265,12 @@ class LocationTaskConsumer(context: Context, taskManagerUtils: TaskManagerUtilsI
        mDeferredDistance = 0.0
        mDeferredLocations.clear()
  
@@ -31,3 +58,12 @@ index e6592852ba2fcd97dcceee0ebd525fb5e5d68c7f..2416100789ac6ce63cc8161a12ed6215
        // Schedule new job.
        taskManagerUtils.scheduleJob(context, mTask, data)
      }
+@@ -281,7 +290,7 @@ class LocationTaskConsumer(context: Context, taskManagerUtils: TaskManagerUtilsI
+     val options: Arguments = MapHelper(task.options)
+     val distance = options.getDouble("deferredUpdatesDistance")
+     val interval = options.getLong("deferredUpdatesInterval")
+-    return newestLocation.time - oldestLocation.time >= interval && mDeferredDistance >= distance
++    return (newestLocation.elapsedRealtimeNanos - oldestLocation.elapsedRealtimeNanos) / 1000000 >= interval && mDeferredDistance >= distance
+   }
+ 
+   private fun preparePendingIntent(): PendingIntent {
