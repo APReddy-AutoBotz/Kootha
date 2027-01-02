@@ -5,43 +5,14 @@ on:
     branches: [claude/phone-check-diagnosis]
 permissions:
   contents: read
+  actions: read
 jobs:
-  app:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env: { CI: "1", EXPO_NO_TELEMETRY: "1", SENTRY_DISABLE_AUTO_UPLOAD: "true" }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with: { version: 9.15.4 }
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: pnpm }
-      - uses: actions/setup-java@v4
-        with: { distribution: microsoft, java-version: 21 }
-      - run: pnpm install --frozen-lockfile
-      - uses: supabase/setup-cli@v1
-        with: { version: 3.1.0 }
-      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
-      - run: supabase start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor
-      - shell: bash
-        run: |
-          set -eo pipefail
-          supabase status -o env > "$RUNNER_TEMP/supabase.env"
-          set -a; source "$RUNNER_TEMP/supabase.env"; set +a
-          export EXPO_PUBLIC_SUPABASE_URL=http://localhost:54321 EXPO_PUBLIC_SUPABASE_ANON_KEY="${ANON_KEY:-${PUBLISHABLE_KEY:-}}"
-          pnpm --filter @kootha/driver exec expo prebuild --platform android --no-install --clean
-          sed -i 's/<application /<application android:usesCleartextTraffic="true" /' apps/driver/android/app/src/main/AndroidManifest.xml
-          cd apps/driver/android
-          NODE_ENV=production EXPO_NO_METRO_WORKSPACE_ROOT=1 ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
-      - uses: actions/upload-artifact@v4
-        with: { name: app, path: apps/driver/android/app/build/outputs/apk/release/app-release.apk }
   run:
-    needs: app
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+      matrix: { n: [plain1, plain2, plain3, plain4, plain5, plain6, plain7, plain8, google1, google2, google3, signal1, signal2] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,7 +23,7 @@ jobs:
       - run: supabase start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor
       - run: supabase status -o env > "$RUNNER_TEMP/supabase.env"
       - uses: actions/download-artifact@v4
-        with: { name: app, path: app }
+        with: { name: app, path: app, run-id: 53309155458, github-token: "${{ github.token }}" }
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -64,4 +35,4 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: bash -c 'set -a; source "$RUNNER_TEMP/supabase.env"; set +a; PHONE_E2E_API_URL="$API_URL" PHONE_E2E_ANON_KEY="${ANON_KEY:-$PUBLISHABLE_KEY}" PHONE_E2E_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY:-$SECRET_KEY}" PHONE_E2E_APK=app/app-release.apk node scripts/phone-diagnosis.mjs'
+          script: bash -c 'export DIAG_MODE=$(echo ${{ matrix.n }} | tr -d 0-9); set -a; source "$RUNNER_TEMP/supabase.env"; set +a; PHONE_E2E_API_URL="$API_URL" PHONE_E2E_ANON_KEY="${ANON_KEY:-$PUBLISHABLE_KEY}" PHONE_E2E_SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY:-$SECRET_KEY}" PHONE_E2E_APK=app/app-release.apk node scripts/phone-diagnosis.mjs'

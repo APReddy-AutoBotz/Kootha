@@ -9,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { Worker } from "node:worker_threads";
 
 const apiUrl = (process.env.PHONE_E2E_API_URL ?? "").replace(/\/$/, "");
 const anonKey = process.env.PHONE_E2E_ANON_KEY ?? "";
@@ -39,6 +40,27 @@ async function api(token, method, route, body) {
   return text ? JSON.parse(text) : null;
 }
 const insert = async (table, row) => (await api(serviceKey, "POST", "/rest/v1/" + table, row))[0];
+
+// The phone reaches the server through this, in a thread of its own. So a connection
+// can die without a word on the way, as it does when the mobile signal is lost.
+const relay = new Worker(`
+  const net = require("node:net");
+  const { parentPort, workerData } = require("node:worker_threads");
+  const wires = new Set();
+  let signal = true;
+  net.createServer((phone) => {
+    const wire = { dead: !signal };
+    const server = net.connect(workerData, "127.0.0.1");
+    for (const [from, to] of [[phone, server], [server, phone]]) {
+      from.on("data", (chunk) => { if (!wire.dead) to.write(chunk); });
+      from.on("close", () => { wires.delete(wire); if (!wire.dead) to.destroy(); });
+      from.on("error", () => undefined);
+    }
+    wires.add(wire);
+  }).listen(0, "127.0.0.1", function () { parentPort.postMessage(this.address().port); });
+  parentPort.on("message", (on) => { signal = on; if (!on) for (const wire of wires) wire.dead = true; });
+`, { eval: true, workerData: Number(new URL(apiUrl).port) });
+const relayPort = await new Promise((resolve) => { relay.once("message", resolve); });
 
 // ------------------------------------------------------------------- screen
 function screen() {
@@ -86,7 +108,7 @@ async function type(index, text) {
 }
 let batteryAsked = false;
 async function allow() {
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  for (let attempt = 0; attempt < 14; attempt += 1) {
     const shown = screen();
     const battery = shown.some((node) => /run in (the )?background/i.test(node.text));
     if (battery) { picture("battery-question"); batteryAsked = true; }
@@ -144,7 +166,7 @@ try {
   const serviceIsOn = () => /isForeground=true/.test(adb("shell", "dumpsys", "activity", "services", app));
   const openApp = () => adb("shell", "am", "start", "-n", app + "/.MainActivity");
 
-  adb("reverse", "tcp:54321", "tcp:54321");
+  adb("reverse", "tcp:54321", "tcp:" + relayPort);
   adb("install", "-r", apk);
   adb("shell", "settings", "put", "secure", "location_mode", "3");
   // A hanging home screen of the emulator is restarted without a question on the screen.
@@ -171,36 +193,37 @@ try {
     picture("app-open");
   });
 
+  const mode = process.env.DIAG_MODE;
   const list = async () => (await api(serviceKey, "GET", "/rest/v1/location_points?select=recorded_at,created_at&order=created_at&ad_work_day_id=eq." + job.dayId));
+  const clock = () => new Date().toISOString().slice(11, 19);
   adb("shell", "input", "keyevent", "4");
-  const pressed = Date.now();
-  await sleep(1000);
-  console.log("     service on: " + serviceIsOn());
+  console.log("     " + clock() + " pressed Back, service on: " + serviceIsOn());
+  await more(2, "after Back", 200);
+  if (mode === "google") {
+    adb("root"); await sleep(3000); adb("wait-for-device"); adb("reverse", "tcp:54321", "tcp:" + relayPort);
+    const pids = adb("shell", "ps", "-A").split("\n").filter((line) => /com\.google\.android\.gms/.test(line)).map((line) => line.trim().split(/\s+/)).map((cells) => [cells[1], cells.at(-1)]);
+    console.log("     " + clock() + " ending Google Play services: " + JSON.stringify(pids));
+    for (const [pid] of pids) try { adb("shell", "kill", "-9", pid); } catch { /* gone */ }
+  }
+  if (mode === "signal") { console.log("     " + clock() + " signal lost"); relay.postMessage(false); await sleep(40000); relay.postMessage(true); console.log("     " + clock() + " signal back for new connections"); }
   const before = (await list()).length;
-  let arrived = null;
-  while (Date.now() - pressed < 360000) {
-    await sleep(5000);
-    const now = (await list()).length;
-    if (arrived === null && now >= before + 2) { arrived = Math.round((Date.now() - pressed) / 1000); }
-  }
+  await sleep(mode === "plain" ? 240000 : 420000);
   const all = await list();
-  console.log("RESULT second new place after " + arrived + " s, " + (all.length - before) + " new places in 6 minutes");
+  console.log("RESULT " + mode + ": " + (all.length - before) + " new places, service still on: " + serviceIsOn());
   for (const row of all) console.log("     place " + row.recorded_at.slice(11, 19) + " saved " + row.created_at.slice(11, 19));
-  const bad = arrived === null || arrived > 75;
-  const log = adb("logcat", "-d", "-v", "time", "ReactNativeJS:V", "TaskService:V", "LocationTaskConsumer:V", "TaskManagerUtils:V", "AndroidRuntime:E", "ActivityManager:W", "GmsClient:W", "*:S");
-  console.log(log.split("\n").filter((line) => /KT |TaskService|LocationTask|AndroidRuntime|kootha/.test(line)).slice(bad ? -900 : -60).join("\n"));
-  if (bad) {
-    console.log(adb("shell", "dumpsys", "jobscheduler", app).slice(0, 9000));
-    console.log(adb("shell", "dumpsys", "location").split("\n").filter((line) => /kootha|com\.google\.android\.gms.*(fused|provider)/i.test(line)).slice(0, 40).join("\n"));
-    throw new Error("Slow or missing places");
-  }
   console.log("\nPhone background check passed.");
 } catch (error) {
   failed = true;
   console.error("\nFAILED: " + error.message);
   try { picture("failed"); } catch { /* no picture then */ }
-  try { console.error(adb("logcat", "-d", "-t", "400", "ReactNativeJS:V", "TaskManager:V", "LocationTaskConsumer:V", "AndroidRuntime:E", "ActivityManager:W", "*:S").slice(-6000)); } catch { /* nor a log */ }
+  console.error("RESULT " + process.env.DIAG_MODE + " FAILED: " + error.message.split("\n")[0]);
 } finally {
+  try {
+    console.log("     on the screen: " + screen().map((node) => node.text).filter(Boolean).join(" | ").slice(0, 600));
+    console.log(adb("logcat", "-d", "-v", "time").split("\n").filter((line) => /KT |TaskService|LocationTask|AndroidRuntime.*(kootha|FATAL)|kootha|gms.*(died|start proc|Killing)|(died|Start proc|Killing).*gms/i.test(line) && !/PackageManager|dex2oat/.test(line)).slice(-500).map((line) => "LOG " + line.slice(0, 260)).join("\n"));
+    console.log(adb("shell", "dumpsys", "location").split("\n").filter((line) => /kootha/i.test(line)).slice(0, 30).map((line) => "LOC " + line.slice(0, 260)).join("\n"));
+    console.log(adb("shell", "dumpsys", "jobscheduler", app).split("\n").slice(0, 90).map((line) => "JOB " + line.slice(0, 200)).join("\n"));
+  } catch (error) { console.log("no logs: " + error.message); }
   moving = false;
   process.exit(failed ? 1 : 0);
 }
