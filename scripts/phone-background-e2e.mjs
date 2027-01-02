@@ -9,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { Worker } from "node:worker_threads";
 
 const apiUrl = (process.env.PHONE_E2E_API_URL ?? "").replace(/\/$/, "");
 const anonKey = process.env.PHONE_E2E_ANON_KEY ?? "";
@@ -39,6 +40,27 @@ async function api(token, method, route, body) {
   return text ? JSON.parse(text) : null;
 }
 const insert = async (table, row) => (await api(serviceKey, "POST", "/rest/v1/" + table, row))[0];
+
+// The phone reaches the server through this, in a thread of its own. So a connection
+// can die without a word on the way, as it does when the mobile signal is lost.
+const relay = new Worker(`
+  const net = require("node:net");
+  const { parentPort, workerData } = require("node:worker_threads");
+  const wires = new Set();
+  let signal = true;
+  net.createServer((phone) => {
+    const wire = { dead: !signal };
+    const server = net.connect(workerData, "127.0.0.1");
+    for (const [from, to] of [[phone, server], [server, phone]]) {
+      from.on("data", (chunk) => { if (!wire.dead) to.write(chunk); });
+      from.on("close", () => { wires.delete(wire); if (!wire.dead) to.destroy(); });
+      from.on("error", () => undefined);
+    }
+    wires.add(wire);
+  }).listen(0, "127.0.0.1", function () { parentPort.postMessage(this.address().port); });
+  parentPort.on("message", (on) => { signal = on; if (!on) for (const wire of wires) wire.dead = true; });
+`, { eval: true, workerData: Number(new URL(apiUrl).port) });
+const relayPort = await new Promise((resolve) => { relay.once("message", resolve); });
 
 // ------------------------------------------------------------------- screen
 function screen() {
@@ -86,7 +108,7 @@ async function type(index, text) {
 }
 let batteryAsked = false;
 async function allow() {
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  for (let attempt = 0; attempt < 14; attempt += 1) {
     const shown = screen();
     const battery = shown.some((node) => /run in (the )?background/i.test(node.text));
     if (battery) { picture("battery-question"); batteryAsked = true; }
@@ -94,6 +116,19 @@ async function allow() {
     if (button) tapAt(button);
     await sleep(1500);
   }
+}
+
+// Google's location part often hangs while the emulator is still starting, and is then
+// started again. Places can come only when that is over.
+async function settle() {
+  const google = () => { try { return adb("shell", "pidof", "com.google.android.gms.persistent").trim(); } catch { return ""; } };
+  const end = Date.now() + 300000;
+  for (let since = Date.now(), last = google(); Date.now() < end; await sleep(5000)) {
+    const now = google();
+    if (now !== last || !now) { since = Date.now(); last = now; }
+    if (Date.now() - since > 60000) return;
+  }
+  throw new Error("The emulator itself does not come to rest");
 }
 
 let moving = true;
@@ -144,7 +179,10 @@ try {
   const serviceIsOn = () => /isForeground=true/.test(adb("shell", "dumpsys", "activity", "services", app));
   const openApp = () => adb("shell", "am", "start", "-n", app + "/.MainActivity");
 
-  adb("reverse", "tcp:54321", "tcp:54321");
+  adb("reverse", "tcp:54321", "tcp:" + relayPort);
+  await settle();
+  // On battery, like a real phone. Android limits background work only then.
+  adb("shell", "dumpsys", "battery", "unplug");
   adb("install", "-r", apk);
   adb("shell", "settings", "put", "secure", "location_mode", "3");
   // A hanging home screen of the emulator is restarted without a question on the screen.
@@ -190,6 +228,18 @@ try {
     adb("shell", "cmd", "statusbar", "collapse");
   });
 
+  await step("A lost signal holds location up only for a moment", async () => {
+    await more(1, "before the signal was lost");
+    const from = new Date().toISOString();
+    relay.postMessage(false);
+    await sleep(40000);
+    relay.postMessage(true); // for new connections. The old ones stay dead.
+    await sleep(60000);
+    const after = await times(from);
+    console.log("     " + after.length + " places in 40 s without and 60 s with a signal, longest gap " + longestGap(after) + " s");
+    must(after.length >= 4 && longestGap(after) <= 45, "Places are missing after the signal came back");
+  });
+
   await step("Location continues with the phone locked", async () => {
     adb("shell", "input", "keyevent", "223");
     await sleep(2000);
@@ -198,11 +248,10 @@ try {
   });
 
   const sleepDeeply = () => {
-    adb("shell", "dumpsys", "battery", "unplug");
     adb("shell", "dumpsys", "deviceidle", "force-idle", "deep");
     must(/IDLE/.test(adb("shell", "dumpsys", "deviceidle", "get", "deep")), "The phone did not fall asleep");
   };
-  const wakeUp = () => { adb("shell", "dumpsys", "deviceidle", "unforce"); adb("shell", "dumpsys", "battery", "reset"); };
+  const wakeUp = () => adb("shell", "dumpsys", "deviceidle", "unforce");
 
   await step("No place is lost when the phone sleeps with battery saving on", async () => {
     const from = new Date().toISOString();
@@ -284,7 +333,7 @@ try {
     adb("root");
     await sleep(3000);
     adb("wait-for-device");
-    adb("reverse", "tcp:54321", "tcp:54321");
+    adb("reverse", "tcp:54321", "tcp:" + relayPort);
     const before = Date.now();
     adb("shell", "kill", "-9", adb("shell", "pidof", app).trim());
     while (Date.now() - before < 300000 && !notice()) await sleep(2000);
@@ -296,6 +345,23 @@ try {
   await step("One tap continues the work again", async () => {
     await tapTheNotice();
     await goesOnWithoutACode("The phone closed it");
+  });
+
+  await step("After the phone was restarted, the driver is told", async () => {
+    adb("reboot");
+    await sleep(15000);
+    adb("wait-for-device");
+    while (adb("shell", "getprop", "sys.boot_completed").trim() !== "1") await sleep(3000);
+    adb("shell", "input", "keyevent", "82");
+    adb("shell", "wm", "dismiss-keyguard");
+    adb("reverse", "tcp:54321", "tcp:" + relayPort);
+    const end = Date.now() + 300000;
+    while (Date.now() < end && !notice()) await sleep(3000);
+    must(notice(), "The driver was not told");
+    await settle();
+    adb("shell", "dumpsys", "battery", "unplug");
+    await tapTheNotice();
+    await goesOnWithoutACode("switched off or restarted");
   });
 
   await step("The login is not kept after he leaves the work", async () => {
@@ -316,7 +382,10 @@ try {
   failed = true;
   console.error("\nFAILED: " + error.message);
   try { picture("failed"); } catch { /* no picture then */ }
-  try { console.error(adb("logcat", "-d", "-t", "400", "ReactNativeJS:V", "TaskManager:V", "LocationTaskConsumer:V", "AndroidRuntime:E", "ActivityManager:W", "*:S").slice(-6000)); } catch { /* nor a log */ }
+  try {
+    console.error("On the screen: " + screen().map((node) => node.text).filter(Boolean).join(" | ").slice(0, 600));
+    console.error(adb("logcat", "-d", "-v", "time").split("\n").filter((line) => /ReactNativeJS|TaskService|LocationTask|AndroidRuntime|kootha|(Killing|Start proc|died).*gms.persistent|Killing.*anr/.test(line)).slice(-150).map((line) => line.slice(0, 220)).join("\n"));
+  } catch { /* nor a log */ }
 } finally {
   moving = false;
   process.exit(failed ? 1 : 0);

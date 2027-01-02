@@ -17,8 +17,8 @@ import android.os.SystemClock
 
 /**
  * Tells the driver when location has stopped although the work still runs: Kootha was
- * swiped away, the phone ended it, or no location comes any more. Nothing is collected
- * here.
+ * swiped away, the phone ended it or was restarted, or no location comes any more.
+ * Nothing is collected here.
  */
 internal object LocationWatch {
   /** The screen of the app was removed, for example by swiping it away. */
@@ -27,6 +27,8 @@ internal object LocationWatch {
   private const val PROCESS = "process"
   /** The phone refused to switch location on, for example because Kootha was not on the screen. */
   private const val START = "start"
+  private const val RESTART = "restart"
+  private const val UPDATE = "update"
 
   private const val CHANNEL = "kootha-location-stopped"
   private const val ID = 7318
@@ -109,6 +111,11 @@ internal object LocationWatch {
     if (end(context, START)) show(context)
   }
 
+  @Synchronized
+  fun restarted(context: Context, phone: Boolean) {
+    if (!saving && end(context, if (phone) RESTART else UPDATE)) show(context)
+  }
+
   /** Answers false when location was not on, or its end is known already. */
   private fun end(context: Context, by: String = if (saving) SCREEN else PROCESS): Boolean {
     saving = false
@@ -182,6 +189,11 @@ internal object LocationWatch {
 
 class LocationWatchReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
-    LocationWatch.check(context.applicationContext)
+    val app = context.applicationContext
+    when (intent.action) {
+      Intent.ACTION_BOOT_COMPLETED -> LocationWatch.restarted(app, phone = true)
+      Intent.ACTION_MY_PACKAGE_REPLACED -> LocationWatch.restarted(app, phone = false)
+      else -> LocationWatch.check(app)
+    }
   }
 }
